@@ -130,6 +130,12 @@ jobs:
           fi
           echo "无重复鉴权实现。"
 
+      - name: 默认权限表跨端契约（后端权威 ↔ Web）
+        # 后端 DEFAULT_PERMS 是鉴权权威；Web usePerm.js 为其副本。
+        # 小程序副本在独立仓，主仓无法读取；可在小程序仓单独运行：
+        #   node tools/check-perms-contract.mjs --with-miniprogram <小程序仓路径>
+        run: node tools/check-perms-contract.mjs
+
       - name: 禁止在路由 / 服务入口散落 DDL
         # 建表 / 改表 / 建索引必须走 backend/migrations/。散落在路由里的
         # `CREATE TABLE IF NOT EXISTS` 对「表已存在但结构较旧」的库是静默空操作，

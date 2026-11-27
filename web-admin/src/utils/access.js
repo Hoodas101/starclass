@@ -1,13 +1,9 @@
 // 页面访问判定：菜单过滤（MainLayout）与路由守卫（router）共用同一逻辑，
 // 避免此前"守卫按角色或 perms 放行、菜单只看 roles"导致授权页面看不到入口的不一致。
-import { usePerm } from '@/composables/usePerm'
+import { usePerm, DEFAULT_PERMS } from '@/composables/usePerm'
 
-// 与后端 DEFAULT_PERMS 一致（usePerm 同源），供非响应式场景（路由守卫）读取
-// coachstats 见 usePerm.js 的同名说明：须与 StaffHub 的 roles 对齐
-const DEFAULT_PERMS = {
-  coach: ['students', 'schedule', 'checkin', 'leave', 'coachstats'],
-  sales: ['dashboard', 'sales', 'students', 'growth'],
-}
+// DEFAULT_PERMS 由 usePerm.js 统一导出（Web 侧唯一定义），此处不再另存副本。
+// 权威源为后端 backend/utils/index.js 的 DEFAULT_PERMS，由 CI 门禁校验一致性。
 
 /**
  * 纯函数判定：某角色 + 权限清单能否访问带该 meta 的页面。
