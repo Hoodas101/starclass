@@ -145,6 +145,9 @@ jobs:
           fi
           echo "无内联管理员判定残留。"
 
+      - name: 配置契约（.env.example ↔ 代码默认值）
+        run: node tools/check-env-contract.mjs
+
       - name: 默认权限表跨端契约（后端权威 ↔ Web）
         # 后端 DEFAULT_PERMS 是鉴权权威；Web usePerm.js 为其副本。
         # 小程序副本在独立仓，主仓无法读取；可在小程序仓单独运行：
