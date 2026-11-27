@@ -73,12 +73,10 @@ jobs:
           "
 
   web-build:
-    name: 管理后台构建（Node 20）
-    # 前端范围如实说明：本作业只做「能不能构建」的门禁。
-    # 前端目前**零测试、零 lint**（web-admin/package.json 无 test / lint 脚本，
-    # 仓库内无 vitest / eslint 依赖与配置，web-admin 下也无 tsconfig.json）。
-    # 搭建前端测试与 lint 体系属于独立批次，本批次明确延后，不在此处假装覆盖。
-    # 因此前端侧当前的实际保护只有：Vite 构建通过 + 下面的 Docker 健康检查。
+    name: 管理后台测试与构建（Node 20）
+    # 前端保护：3 个测试套件（table-utils / xlsx-export / static-checks，
+    # 共 26 项断言，含 CSP 哈希、权限守卫、防注入等静态门禁）+ Vite 构建 + Docker 健康检查。
+    # lint / 类型检查尚未配置，属独立批次，此处不假装覆盖。
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -88,6 +86,9 @@ jobs:
       - name: 安装依赖
         working-directory: web-admin
         run: npm ci
+      - name: 前端测试（含静态守卫）
+        working-directory: web-admin
+        run: npm test
       - name: Vite 构建
         working-directory: web-admin
         run: npm run build
