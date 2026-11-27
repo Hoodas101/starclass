@@ -294,7 +294,7 @@ import {
   getSettings,
 } from '@/api/modules'
 import { getStudents, getLeads } from '@/api/modules'
-import { usePageAccess } from '@/utils/access'
+import { usePageAccess } from '@/composables/usePerm'
 
 const route = useRoute()
 const router = useRouter()

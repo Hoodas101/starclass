@@ -1,13 +1,11 @@
 import { computed } from 'vue'
 import { useUserStore } from '@/store/user'
+import { DEFAULT_PERMS } from '@/constants/perms'
+import { hasPageAccess } from '@/utils/access'
 
-// 角色默认权限（与后端 DEFAULT_PERMS 一致；自定义权限优先）
-// coachstats 必须与 hubs/StaffHub.vue 的 `roles: ['admin','coach']` 对齐，
-// 否则教练看得到「课时」标签页、后端却因缺少权限键而 403。
-export const DEFAULT_PERMS = {
-  coach: ['students', 'schedule', 'checkin', 'leave', 'coachstats'],
-  sales: ['dashboard', 'sales', 'students', 'growth'],
-}
+// DEFAULT_PERMS 定义于零依赖常量模块 constants/perms.js（Web 侧唯一定义），
+// 此处 re-export 以兼容既有导入方与契约门禁。
+export { DEFAULT_PERMS }
 
 export function usePerm() {
   const userStore = useUserStore()
@@ -32,5 +30,17 @@ export function usePerm() {
   })
   const has = (perm) =>
     role.value === 'admin' || perms.value.includes('*') || perms.value.includes(perm)
-  return { role, has }
+  return { role, perms, has }
+}
+
+/**
+ * 响应式页面访问判定（MainLayout 菜单过滤用）。
+ * 复用 utils/access.js 的 hasPageAccess 纯函数，保证「守卫放行的页面一定有菜单入口，
+ * 守卫拒绝的页面一定没有入口」，且判定逻辑只有一份实现。
+ * 置于此处而非 utils/access.js 是为了避免 access 反向依赖 store 形成循环依赖。
+ */
+export function usePageAccess() {
+  const { role, perms } = usePerm()
+  const can = (meta) => hasPageAccess(role.value, perms.value, meta)
+  return { can }
 }

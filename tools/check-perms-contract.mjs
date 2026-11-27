@@ -80,23 +80,30 @@ report('后端 admin 权威为全权 [*]',
   Array.isArray(authority.admin) && authority.admin.length === 1 && authority.admin[0] === '*',
   JSON.stringify(authority.admin))
 
-// 2. Web 副本
-const web = read('web-admin/src/composables/usePerm.js')
+// 2. Web 副本（唯一定义已移至 constants/perms.js，零依赖常量模块）
+const web = read('web-admin/src/constants/perms.js')
 if (!web.ok) { console.error(web.err); process.exit(1) }
 const webPerms = extractPerms(web.src, 'export const DEFAULT_PERMS =')
-report('Web usePerm.js 与后端权威一致',
+report('Web constants/perms.js 与后端权威一致',
   !!webPerms && setKey(comparable(webPerms)) === setKey(comparable(authority)),
   webPerms ? setKey(comparable(webPerms)) : '解析失败')
 
-// 3. Web access.js 不得再自带副本（防重复实现回归）
+// 3. Web access.js / usePerm.js 不得再自带副本（防重复实现与循环依赖回归）
 const access = read('web-admin/src/utils/access.js')
-// 文件缺失也必须判红：否则有人删掉 access.js 时门禁静默通过。
 if (!access.ok) {
-  report('Web access.js 存在且从 usePerm 导入', false, access.err)
+  report('Web access.js 存在且从 constants 导入', false, access.err)
 } else {
   const hasLocalCopy = /const\s+DEFAULT_PERMS\s*=/.test(access.src)
-  const hasImport = /import\s*\{[^}]*DEFAULT_PERMS[^}]*\}\s*from\s*'@\/composables\/usePerm'/.test(access.src)
-  report('Web access.js 无本地副本且从 usePerm 导入', !hasLocalCopy && hasImport)
+  const hasImport = /import\s*\{[^}]*DEFAULT_PERMS[^}]*\}\s*from\s*'@\/constants\/perms'/.test(access.src)
+  const hasUsePermImport = /from\s*'@\/composables\/usePerm'/.test(access.src)
+  const hasPageAccessComposable = /export function usePageAccess/.test(access.src)
+  report('Web access.js 无本地副本/无 usePerm 反向依赖/无响应式封装',
+    !hasLocalCopy && hasImport && !hasUsePermImport && !hasPageAccessComposable)
+}
+const usePerm = read('web-admin/src/composables/usePerm.js')
+if (usePerm.ok) {
+  const hasLocalCopy = /const\s+DEFAULT_PERMS\s*=/.test(usePerm.src)
+  report('Web usePerm.js 无本地副本（从 constants re-export）', !hasLocalCopy)
 }
 
 // 4. 小程序副本（可选）

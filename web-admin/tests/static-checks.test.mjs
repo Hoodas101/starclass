@@ -257,6 +257,29 @@ console.log('\n[9] 第六轮修复防复发守卫')
   rec('★ 多表模式判定须扫描全部表描述（不能只看首元素）',
     xlsx.includes('headers.some(isSheetDesc)') && /used\.has/.test(xlsx),
     '首元素为 null 时只判 headers[0] 会把整份 sheets 当成单表表头；同名/History 会让 Excel 报损坏')
+
+  // [10] 架构防回归：权限判定的单一实现与依赖方向
+  const access = read(path.join(SRC, 'utils/access.js'))
+  const usePerm = read(path.join(SRC, 'composables/usePerm.js'))
+  const permsConst = read(path.join(SRC, 'constants/perms.js'))
+  const layout = read(path.join(SRC, 'layouts/MainLayout.vue'))
+  rec('★ 权限默认表唯一定义于 constants/perms.js',
+    permsConst.includes('export const DEFAULT_PERMS')
+      && !/const\s+DEFAULT_PERMS\s*=/.test(access)
+      && !/const\s+DEFAULT_PERMS\s*=/.test(usePerm),
+    '多份定义会重现"看得见点不进"，且靠注释同步必然漂移')
+  rec('★ utils/access.js 不得反向依赖 usePerm/store（防循环依赖）',
+    !/from\s*'@\/composables\/usePerm'/.test(access)
+      && !/from\s*'@\/store\//.test(access),
+    'access→usePerm→store→request→router→access 曾形成环')
+  rec('★ usePageAccess 只保留一份且复用 hasPageAccess 纯函数',
+    usePerm.includes('export function usePageAccess')
+      && usePerm.includes('hasPageAccess(role.value')
+      && !/export function usePageAccess/.test(access),
+    '判定逻辑双份会因 W6 空数组/perms 多值规则多次改漏，造成守卫与菜单不一致')
+  rec('★ MainLayout 的 usePageAccess 从 usePerm 导入',
+    /import\s*\{[^}]*usePageAccess[^}]*\}\s*from\s*'@\/composables\/usePerm'/.test(layout),
+    '导入源回退到 utils/access 会让菜单过滤重新走非响应式路径')
 }
 
 console.log(`\n结果汇总：PASS ${pass}  FAIL ${fail}`)

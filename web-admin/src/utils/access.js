@@ -1,9 +1,8 @@
-// 页面访问判定：菜单过滤（MainLayout）与路由守卫（router）共用同一逻辑，
-// 避免此前"守卫按角色或 perms 放行、菜单只看 roles"导致授权页面看不到入口的不一致。
-import { usePerm, DEFAULT_PERMS } from '@/composables/usePerm'
-
-// DEFAULT_PERMS 由 usePerm.js 统一导出（Web 侧唯一定义），此处不再另存副本。
-// 权威源为后端 backend/utils/index.js 的 DEFAULT_PERMS，由 CI 门禁校验一致性。
+// 页面访问判定（纯函数层）：路由守卫在组件外执行，用不了 Pinia 响应式，
+// 因此本模块只依赖零依赖常量 constants/perms.js，不做任何 store/composable 反向依赖，
+// 以切断此前 access→usePerm→store→request→router→access 的循环依赖。
+// 响应式封装 usePageAccess() 位于 composables/usePerm.js，复用本文件的 hasPageAccess 纯判定。
+import { DEFAULT_PERMS } from '@/constants/perms'
 
 /**
  * 纯函数判定：某角色 + 权限清单能否访问带该 meta 的页面。
@@ -52,28 +51,5 @@ export function permsFromStorage() {
   }
 }
 
-/**
- * 组合式封装：MainLayout 菜单过滤用（响应式，走 usePerm 的数据源）。
- * 判定逻辑与 hasPageAccess 完全一致（AND 语义），保证「守卫放行的页面一定有菜单入口，
- * 守卫拒绝的页面一定没有入口」。
- */
-export function usePageAccess() {
-  const { role, has } = usePerm()
-  const can = (meta) => {
-    const r = role.value
-    if (!r) return false
-    if (r === 'admin') return true
-    const roles = meta?.roles
-    const perm = meta?.perm
-    const permsArr = meta?.perms
-    const hasRoleRule = Array.isArray(roles) && roles.length > 0
-    const hasSinglePermRule = !!perm
-    const hasAnyPermRule = Array.isArray(permsArr) && permsArr.length > 0
-    if (!hasRoleRule && !hasSinglePermRule && !hasAnyPermRule) return false
-    const roleOk = hasRoleRule ? roles.includes(r) : true
-    const singleOk = hasSinglePermRule ? has(perm) : true
-    const anyOk = hasAnyPermRule ? permsArr.some((p) => has(p)) : true
-    return roleOk && singleOk && anyOk
-  }
-  return { can }
-}
+// usePageAccess()（响应式封装）已移至 composables/usePerm.js：
+// 它复用本文件的 hasPageAccess 纯判定，不再复制一份 AND 逻辑，也避免 access 反向依赖 usePerm 成环。
