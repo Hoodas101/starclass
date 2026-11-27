@@ -289,22 +289,30 @@ router.post('/read', (req, res) => {
 });
 
 /**
+ * 全部标记已读的唯一实现：个人通知标 read + 按可见性写广播已读记录。
+ * POST /read-all 与 PUT /read-all 共用，避免两路径行为漂移（PUT 曾漏写广播已读，
+ * 导致广播重复显示未读、送达统计被污染）。
+ */
+function markAllRead(openid) {
+  db.prepare("UPDATE notifications SET status = 'read' WHERE user_id = ? AND status = 'sent'").run(openid);
+  // 广播通知（按用户记录）：仅标记本用户可见的广播，
+  // 此前会把他人定向班级/勿扰营销广播也写成已读，污染送达统计
+  const ids = visibleBroadcastIds(openid);
+  const insert = db.prepare('INSERT OR IGNORE INTO notification_reads (notification_id, user_id, read_at) VALUES (?, ?, ?)');
+  const t = now();
+  db.transaction(() => {
+    for (const id of ids) insert.run(id, openid, t);
+  })();
+}
+
+/**
  * POST /api/notifications/read-all — 全部标记已读
  */
 router.post('/read-all', (req, res) => {
   try {
     const openid = getOpenId(req);
     if (!openid) return res.json(fail('未登录'));
-    // 个人通知
-    db.prepare("UPDATE notifications SET status = 'read' WHERE user_id = ? AND status = 'sent'").run(openid);
-    // 广播通知（按用户记录）：仅标记本用户可见的广播，
-    // 此前会把他人定向班级/勿扰营销广播也写成已读，污染送达统计
-    const ids = visibleBroadcastIds(openid);
-    const insert = db.prepare('INSERT OR IGNORE INTO notification_reads (notification_id, user_id, read_at) VALUES (?, ?, ?)');
-    const t = now();
-    db.transaction(() => {
-      for (const id of ids) insert.run(id, openid, t);
-    })();
+    markAllRead(openid);
     res.json(success({ readAll: true }));
   } catch (err) {
     res.status(500).json(safeFail('操作失败'));
@@ -455,8 +463,8 @@ router.put('/read-all', (req, res) => {
   try {
     const openid = getOpenId(req);
     if (!openid) return res.json(fail('未登录'));
-
-    db.prepare("UPDATE notifications SET status = 'read' WHERE user_id = ? AND status = 'sent'").run(openid);
+    // 与 POST 版共用唯一实现（含广播已读记录），消除行为漂移。
+    markAllRead(openid);
     res.json(success({ readAll: true }));
   } catch (err) {
     res.status(500).json(safeFail("操作失败，请稍后重试"));
