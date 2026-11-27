@@ -303,13 +303,12 @@ function escapeLike(str) {
 
 /**
  * 安全错误响应（不暴露内部细节）
- * @param {string} message - 用户可见的错误消息
- * @param {number} code - HTTP 状态码
- * @returns {{code: number, data: null, message: string}}
+ * 与 fail 的函数体完全相同（均为 {code, data:null, message}）：
+ * 语义差异体现在调用点的消息选择上，而非实现上。保留此别名以维持
+ * 885 处既有调用与"安全响应"的语义标注，不再重复函数体。
+ * @type {typeof fail}
  */
-function safeFail(message, code = 1) {
-  return { code, data: null, message };
-}
+const safeFail = fail;
 
 /**
  * 获取当前时间戳（毫秒）
