@@ -130,6 +130,17 @@ jobs:
           fi
           echo "无重复鉴权实现。"
 
+      - name: 禁止内联重复的管理员判定
+        # isAdminReq(req) 已是权威实现；禁止再内联
+        # `req.userRole === 'admin' || (u && u.role === 'admin')` 冗余模式。
+        # 该模式曾散落于 messages/schedules，与权威函数字节级等价却形成第二真相源。
+        run: |
+          if git grep -nE "req\.userRole === 'admin' \|\| \(u && u\.role === 'admin'\)" -- 'backend/routes/*'; then
+            echo "检测到内联管理员判定 —— 请改用 isAdminReq(req)。"
+            exit 1
+          fi
+          echo "无内联管理员判定残留。"
+
       - name: 默认权限表跨端契约（后端权威 ↔ Web）
         # 后端 DEFAULT_PERMS 是鉴权权威；Web usePerm.js 为其副本。
         # 小程序副本在独立仓，主仓无法读取；可在小程序仓单独运行：

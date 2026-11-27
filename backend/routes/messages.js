@@ -231,9 +231,7 @@ router.get('/unread-count', (req, res) => {
 router.post('/create', (req, res) => {
   try {
     // 仅管理员可发布广播通知
-    const openid = getOpenId(req);
-    const u = openid ? db.prepare('SELECT role FROM users WHERE openid = ?').get(openid) : null;
-    if (!(req.userRole === 'admin' || (u && u.role === 'admin'))) {
+    if (!isAdminReq(req)) {
       return res.status(403).json(safeFail('仅管理员可发布通知'));
     }
 
@@ -262,9 +260,7 @@ router.post('/create', (req, res) => {
  */
 router.post('/generate-renewal', (req, res) => {
   try {
-    const openid = getOpenId(req);
-    const u = openid ? db.prepare('SELECT role FROM users WHERE openid = ?').get(openid) : null;
-    if (!(req.userRole === 'admin' || (u && u.role === 'admin'))) {
+    if (!isAdminReq(req)) {
       return res.status(403).json(safeFail('仅管理员可触发续费提醒'));
     }
     const result = generateRenewalNotifications(db);

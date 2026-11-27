@@ -1218,9 +1218,7 @@ router.get('/coach/classes', (req, res) => {
  */
 router.get('/admin/coach-classes', (req, res) => {
   try {
-    const openid = getOpenId(req);
-    const u = openid ? db.prepare('SELECT role FROM users WHERE openid = ?').get(openid) : null;
-    if (!(req.userRole === 'admin' || (u && u.role === 'admin'))) {
+    if (!isAdminReq(req)) {
       return res.status(403).json(safeFail('仅管理员可查看课时明细'));
     }
     const { coachId, startDate, endDate } = req.query;
@@ -1284,8 +1282,7 @@ router.get('/admin/coach-stats', (req, res) => {
   try {
     const openid = getOpenId(req);
     if (!openid) return res.status(401).json(safeFail('未登录'));
-    const u = openid ? db.prepare('SELECT role FROM users WHERE openid = ?').get(openid) : null;
-    if (!(req.userRole === 'admin' || (u && u.role === 'admin'))) {
+    if (!isAdminReq(req)) {
       return res.status(403).json(safeFail('仅管理员可查看全部教练课时统计'));
     }
     const teachers = db.prepare("SELECT id, name, phone, status, class_fee FROM teachers ORDER BY status, name").all();
