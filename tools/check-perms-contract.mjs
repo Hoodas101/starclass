@@ -27,10 +27,13 @@ function extractPerms(src, marker) {
     else if (src[i] === '}') { depth--; if (depth === 0) { close = i; break } }
   }
   if (close < 0) return null
-  const body = src.slice(open + 1, close)
+  // 先剥离 // 与 /* */ 注释，避免注释里出现的示例键被误解析为真实权限
+  const clean = src.slice(open + 1, close)
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/[^\n]*/g, '')
   const result = {}
   // 逐行解析 role: [...]（权限表均为单行的简单字面量）
-  for (const m of body.matchAll(/(\w+)\s*:\s*\[([^\]]*)\]/g)) {
+  for (const m of clean.matchAll(/(\w+)\s*:\s*\[([^\]]*)\]/g)) {
     const role = m[1]
     const perms = [...m[2].matchAll(/'([^']+)'|"([^"]+)"/g)].map((x) => x[1] || x[2])
     // 忽略非角色键（如配置对象里的其他数组字段）
@@ -87,7 +90,10 @@ report('Web usePerm.js 与后端权威一致',
 
 // 3. Web access.js 不得再自带副本（防重复实现回归）
 const access = read('web-admin/src/utils/access.js')
-if (access.ok) {
+// 文件缺失也必须判红：否则有人删掉 access.js 时门禁静默通过。
+if (!access.ok) {
+  report('Web access.js 存在且从 usePerm 导入', false, access.err)
+} else {
   const hasLocalCopy = /const\s+DEFAULT_PERMS\s*=/.test(access.src)
   const hasImport = /import\s*\{[^}]*DEFAULT_PERMS[^}]*\}\s*from\s*'@\/composables\/usePerm'/.test(access.src)
   report('Web access.js 无本地副本且从 usePerm 导入', !hasLocalCopy && hasImport)

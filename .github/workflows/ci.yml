@@ -134,8 +134,12 @@ jobs:
         # isAdminReq(req) 已是权威实现；禁止再内联
         # `req.userRole === 'admin' || (u && u.role === 'admin')` 冗余模式。
         # 该模式曾散落于 messages/schedules，与权威函数字节级等价却形成第二真相源。
+        # 修正：排除注释行（ADR-003 承诺"注释行不计"），并容忍空格差异防假阴性。
         run: |
-          if git grep -nE "req\.userRole === 'admin' \|\| \(u && u\.role === 'admin'\)" -- 'backend/routes/*'; then
+          HITS=$(git grep -nE "userRole *=== *'admin' *\|\| *\( *u *&& *u\.role *=== *'admin'" -- 'backend/routes/*' \
+                 | grep -vE ':[0-9]+:[[:space:]]*(//|\*|/\*)' || true)
+          if [ -n "$HITS" ]; then
+            echo "$HITS"
             echo "检测到内联管理员判定 —— 请改用 isAdminReq(req)。"
             exit 1
           fi
