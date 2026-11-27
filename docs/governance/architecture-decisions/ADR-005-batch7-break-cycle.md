@@ -18,7 +18,7 @@
 ## 决策
 
 1. **access.js 降级为纯判定模块**：删除 `usePageAccess()` 与 `import { usePerm }`，只保留 `hasPageAccess()`（纯函数）、`permsFromStorage()`、`DEFAULT_PERMS` 引用。此时 `access.js` 零依赖，成为真正的 Deep Module。
-2. **usePerm.js 承接响应式封装**：新增 `usePageAccess()`，内部用 `hasPageAccess(role.value, perms, meta)` 复用纯函数，不再复制判定逻辑。需 `import { hasPageAccess } from '@/utils/access'`。
+2. **usePerm.js 承接响应式封装**：新增 `usePageAccess()`，内部用 `hasPageAccess(role.value, perms.value, meta)`（perms 为 computed ref，故取 `.value`）复用纯函数，不再复制判定逻辑；`usePerm()` 返回值扩展 `perms` 供其使用。需 `import { hasPageAccess } from '@/utils/access'`。
 3. **MainLayout.vue**：`import { usePageAccess } from '@/composables/usePerm'`（改导入源，调用方式不变）。
 
 ## 依赖方向（改后）

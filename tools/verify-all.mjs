@@ -29,10 +29,10 @@ if (process.env.NODE_ENV === 'production' && !CONFIRMED) {
 const HYGIENE_ARGS = ['tools/data-hygiene.mjs', '--apply'];
 if (CONFIRMED) HYGIENE_ARGS.push('--allow-production');
 
-const run = (cmd, args, cwd = root) => {
+const run = (cmd, args, cwd = root, extraEnv = {}) => {
   const t0 = Date.now();
   try {
-    const out = execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const out = execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...extraEnv } });
     return { ok: true, ms: Date.now() - t0, tail: out.trim().split('\n').slice(-2).join(' | ') };
   } catch (e) {
     const err = (e.stdout || '') + (e.stderr || '');
@@ -51,7 +51,10 @@ const suites = [
   { name: '请假扣减规则（课时/天数/双卡）', fn: () => run('node', ['tools/leave-deduct-test.mjs']) },
   { name: '家长扫码签到链路（8 项）', fn: () => run('node', ['tools/parent-checkin-test.mjs']) },
   { name: '提醒定时任务逻辑（7 项）', fn: () => run('node', ['tools/reminders-test.mjs']) },
-  { name: 'API边界与越权（21 项）', fn: () => run('node', ['tools/api-edge-test.mjs']) },
+  // api-edge-test 是写库型边界审计工具，自身要求显式 EDGE_TEST_ALLOW_MUTATE=1 才运行。
+  // verify-all 已有生产闸门（VERIFY_DB_CONFIRM），用户确认后此处透传授权，
+  // 避免"父脚本已确认、子套件仍默认拒绝"导致全量验收恒带 1 项失败。
+  { name: 'API边界与越权（21 项）', fn: () => run('node', ['tools/api-edge-test.mjs'], root, CONFIRMED ? { EDGE_TEST_ALLOW_MUTATE: '1' } : {}) },
   { name: '退款边界（6 项）', fn: () => run('node', ['tools/refund-test.mjs']) },
   { name: '管理端工作台链路（7 项）', fn: () => run('node', ['tools/admin-flow-test.mjs']) },
   { name: '管理端深化（添加/取消/字段 7 项）', fn: () => run('node', ['tools/admin-deep-test.mjs']) },

@@ -7,7 +7,8 @@
  *
  * 判别性：把 PUT 改回残缺实现（不调用 markAllRead）→ 用例变红。
  */
-process.env.PORT = process.env.PORT || '3096';
+// 独占端口：3095~3099/3101~3103/3110~3111 已被其他套件占用，避免并行分片时 EADDRINUSE。
+process.env.PORT = process.env.PORT || '3112';
 const { bootstrap, resolveStaffIdentities } = require('./_bootstrap.cjs');
 bootstrap('/tmp/edu-test-readall');
 
