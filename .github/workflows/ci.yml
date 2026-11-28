@@ -72,6 +72,38 @@ jobs:
             console.log('套件清单有效，共 ' + SUITES.length + ' 个。');
           "
 
+  data-consistency:
+    name: 数据一致性巡检（隔离种子库 + --strict）
+    # G14a：不直接接"部署后真实库"——存量生产库可能存在历史口径差异，直接拦截会阻断发布；
+    # 且 Docker 镜像不含 tools/、数据库在容器卷，runner 无法看到真实业务库。
+    # 这里先用与 seed.js 完全一致的隔离库验证巡检链路本身：建库→迁移→种子→strict 巡检。
+    # 真实库部署后告警/拦截仍属 A05，需运维策略裁决。
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 安装后端依赖
+        working-directory: backend
+        run: npm ci
+
+      - name: 初始化并填充隔离种子库
+        working-directory: backend
+        env:
+          DB_PATH: /tmp/ci-consistency.db
+        run: |
+          rm -f "$DB_PATH"
+          node db/init.js
+          node db/seed.js
+
+      - name: 严格巡检（异常即失败）
+        env:
+          DB_PATH: /tmp/ci-consistency.db
+        run: node tools/data-consistency-check.js --strict
+
   web-build:
     name: 管理后台测试与构建（Node 20）
     # 前端保护：3 个测试套件（table-utils / xlsx-export / static-checks，
