@@ -194,6 +194,11 @@ jobs:
           node tools/check-fail-contract.mjs
           node tools/check-fail-contract-test.mjs
 
+      - name: 部署后数据巡检门禁接线（A05）
+        # 默认 warn 不阻断存量库；DATA_CHECK=strict 可升级为阻断。
+        # 自测用隔离库验证 0/1/2 三种退出码，并检查巡检早于 dist 快照与停服。
+        run: node tools/data-consistency-gate-test.mjs
+
       - name: 禁止在路由 / 服务入口散落 DDL
         # 建表 / 改表 / 建索引必须走 backend/migrations/。散落在路由里的
         # `CREATE TABLE IF NOT EXISTS` 对「表已存在但结构较旧」的库是静默空操作，
