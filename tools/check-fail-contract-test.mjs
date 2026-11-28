@@ -7,9 +7,10 @@
  *   2) 行尾注释伪造 fail/safeFail → exit 1
  *   3) 跨行块注释中的伪 500 → 不误报
  *   4) 行尾注释伪造白名单标记 → exit 1
- *   5) 注入裸 500 → exit 1 且 violations=1
- *   6) 删除白名单命中 → exit 1 且 staleWhitelist=1
- *   7) 扫描不到任何 500 → exit 1（防静默跳过）
+ *   5) 字符串中的 /* 不能吞掉后续裸 500 → exit 1
+ *   6) 注入裸 500 → exit 1 且 violations=1
+ *   7) 删除白名单命中 → exit 1 且 staleWhitelist=1
+ *   8) 扫描不到任何 500 → exit 1（防静默跳过）
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -95,6 +96,19 @@ try {
   fs.writeFileSync(path.join(tmp, 'backend', 'routes', 'wxpay.js'), WXPAY_ROUTE)
   console.log('✓ 行尾注释不能伪造白名单标记')
 
+  // 字符串里的 /* 不能开启块注释并吞掉后续真实裸 500
+  const stringBlockFake = path.join(tmp, 'backend', 'routes', 'string-block-fake.js')
+  fs.writeFileSync(stringBlockFake, `res.status(500).json(fail({ code: '/*' }));
+res.status(500).json({ code: 1 });
+`)
+  const swallow = run(tmp)
+  assert.equal(swallow.status, 1)
+  assert.equal(swallow.report.violations.length, 1)
+  assert.equal(swallow.report.violations[0].file, 'backend/routes/string-block-fake.js')
+  assert.equal(swallow.report.violations[0].line, 2)
+  fs.unlinkSync(stringBlockFake)
+  console.log('✓ 字符串中的 /* 不会吞掉后续裸 500')
+
   fs.writeFileSync(path.join(tmp, 'backend', 'routes', 'bad.js'), 'res.status(500).json({ code: 1 });\n')
   const violation = run(tmp)
   assert.equal(violation.status, 1)
@@ -116,7 +130,7 @@ try {
   assert.equal(empty.report.ok, false)
   console.log('✓ 扫描不到 500 时门禁变红（防静默跳过）')
 
-  console.log('\n失败响应体契约门禁自测：7/7 通过')
+  console.log('\n失败响应体契约门禁自测：8/8 通过')
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true })
 }

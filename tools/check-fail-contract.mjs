@@ -38,52 +38,92 @@ const ALLOWED_BARE_500 = [
   },
 ]
 
+const REGEX_PREFIX = new Set(['', '(', '=', ':', ',', '[', '!', '&', '|', '?', '{', ';', '+', '-', '*', '%', '~', '^', '<', '>'])
+const REGEX_WORDS = new Set(['return', 'case', 'throw', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void'])
+
 /**
- * 逐行扫描并剥离注释；这里刻意不写完整 JS lexer。
- * 理由：本仓库的 500 响应均为单行表达式，且正则字面量中可能出现引号
- * （settings.js 的 `tmp.replace(/'/g, "''")`），轻量字符串状态机会被正则误判为字符串。
- * 处理规则：跨行块注释状态 + 行内 // 截断 + 语句必须以 res / return res 起始。
- * canonical 与白名单标记只在截断后的代码段上判定，注释不能伪造通过。
+ * 剥离注释但保留字符串与正则字面量。
+ * 不把 `/'/g` 里的引号当字符串起点，也不把字符串里的 `/*` 当注释起点——两类误判
+ * 分别会造成漏扫与"后续裸 500 被吞掉"。只做必要的词法状态，不解析 JS 语法。
+ */
+function stripComments(src) {
+  let out = ''
+  let i = 0
+  let state = 'code'
+  let quote = null
+  let regexClass = false
+  let lastSig = ''
+  let word = ''
+
+  const isRegexStart = () => REGEX_PREFIX.has(lastSig) || REGEX_WORDS.has(lastSig)
+  while (i < src.length) {
+    const c = src[i]
+    const n = src[i + 1]
+
+    if (state === 'block') {
+      if (c === '*' && n === '/') { state = 'code'; i += 2; continue }
+      out += c === '\n' ? '\n' : ' '
+      i++
+      continue
+    }
+    if (state === 'line') {
+      if (c === '\n') { state = 'code'; out += '\n' }
+      i++
+      continue
+    }
+    if (state === 'string') {
+      out += c
+      if (c === '\\') { if (n !== undefined) out += n; i += 2; continue }
+      if (c === quote) { state = 'code'; quote = null; lastSig = 'x' }
+      i++
+      continue
+    }
+    if (state === 'regex') {
+      out += c
+      if (c === '\\') { if (n !== undefined) out += n; i += 2; continue }
+      if (c === '[') regexClass = true
+      else if (c === ']') regexClass = false
+      else if (c === '/' && !regexClass) { state = 'code'; lastSig = 'x' }
+      i++
+      continue
+    }
+
+    if (/[A-Za-z0-9_$]/.test(c)) { word += c; out += c; i++; continue }
+    if (word) { lastSig = word; word = '' }
+    if (/\s/.test(c)) { out += c; i++; continue }
+
+    if (c === '/' && n === '/') { state = 'line'; i += 2; continue }
+    if (c === '/' && n === '*') { state = 'block'; i += 2; continue }
+    if (c === '/' && isRegexStart()) { state = 'regex'; regexClass = false; out += c; i++; continue }
+    if (c === "'" || c === '"' || c === '`') { state = 'string'; quote = c; out += c; i++; continue }
+
+    out += c
+    lastSig = c
+    i++
+  }
+  return out
+}
+
+/**
+ * 逐行扫描已剥离注释的源码；真实响应语句均以 res / return res 起始，
+ * 字符串里的日志文案（如 const msg = 'res.status(500)'）不算。
  */
 function scanFile(full) {
   const rel = path.relative(ROOT, full).split(path.sep).join('/')
-  const src = fs.readFileSync(full, 'utf8')
+  const lines = stripComments(fs.readFileSync(full, 'utf8')).split('\n')
   const found = []
   let failCalls = 0
   let throws = 0
-  let inBlock = false
 
-  src.split('\n').forEach((line, idx) => {
-    let effective = line
-    if (inBlock) {
-      const end = effective.indexOf('*/')
-      if (end < 0) return
-      effective = effective.slice(end + 2)
-      inBlock = false
-    }
-    // 删除本行块注释段，保留其后的代码；未闭合则记录跨行状态并截断。
-    for (;;) {
-      const bs = effective.indexOf('/*')
-      const ls = effective.indexOf('//')
-      if (bs >= 0 && (ls < 0 || bs < ls)) {
-        const be = effective.indexOf('*/', bs + 2)
-        if (be < 0) { inBlock = true; effective = effective.slice(0, bs); break }
-        effective = effective.slice(0, bs) + ' '.repeat(be + 2 - bs) + effective.slice(be + 2)
-        continue
-      }
-      if (ls >= 0) effective = effective.slice(0, ls)
-      break
-    }
-
-    const code = effective.trim()
+  lines.forEach((line, idx) => {
+    const code = line.trim()
     if (!code) return
-    const statusIdx = effective.search(/res\s*\.\s*status\s*\(\s*500\s*\)/)
-    // 真实响应语句均以 res / return res 起始；字符串里的日志文案（如 const msg = 'res.status(500)'）不算。
+    const statusIdx = line.search(/res\s*\.\s*status\s*\(\s*500\s*\)/)
     if (statusIdx >= 0 && /^(?:return\s+)?(?:await\s+)?res\b/.test(code)) {
       found.push({
         file: rel,
         line: idx + 1,
-        canonical: /\.\s*json\s*\(\s*(?:safeFail|fail)\s*\(/.test(effective.slice(statusIdx)),
+        canonical: /\.\s*json\s*\(\s*(?:safeFail|fail)\s*\(/.test(line.slice(statusIdx)),
         source: code,
       })
     }
