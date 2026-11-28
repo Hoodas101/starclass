@@ -63,6 +63,7 @@ const SUITES = [
   ['sales-export-regression.cjs', 'P1-18 销售导出单品统计'],
   ['p2-fixes.test.js', 'P2 修复回归'],
   ['finance-refund-regression.cjs', '财务口径 + 退卡金额'],
+  ['accounting-policy-regression.cjs', 'A01 会计口径裁决落地（退款归属 / 结转 / 合同负债）'],
   ['finance-payroll-regression.cjs', '薪资计算回归'],
   ['deduction-count-regression.cjs', '撤销签到课时回滚数量（迁移 019）'],
   ['order-benefits-idempotency-regression.cjs', '订单发卡/发积分幂等'],
@@ -86,6 +87,8 @@ const SUITES = [
   ['round5-hardening-regression.cjs', '第五轮加固（卡种数值/发卡幂等/积分幂等/设置校验/登录限流）'],
   ['round6-fixes-regression.cjs', '第六轮加固（积分幂等绑定/设置原子性/0元单/空桶排名/负债COALESCE/限流方法）'],
   ['getprofile-perms-regression.cjs', 'getProfile 自定义权限保真（双端冷启动权限同步根因）'],
+  ['refund-simple-check.js', '退费口径 dual-mode 回归（事务回滚，不污染数据）'],
+  ['readall-canonical-regression.cjs', '消息已读全量双路径一致性（POST/PUT 共用权威实现）'],
   ['full-system.test.js', '全功能系统'],
 ];
 

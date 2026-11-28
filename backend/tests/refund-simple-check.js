@@ -1,8 +1,18 @@
 /**
  * 简易退费口径回归：验证「直接填数字」的计算结果与高级公式模式互不干扰。
- * 全程包在事务里，结束回滚 —— 不污染真实数据。
+ * 全程包在事务里，结束回滚；并使用独立临时库，双重保证不污染真实数据。
  */
+// 与 permission-keys-regression.cjs 同样隔离：必须在 require('../db') 之前设置 DB_PATH。
+process.env.DB_PATH = process.env.DB_PATH || '/tmp/refund_simple_test.db';
+process.env.NODE_ENV = 'test';
+const fs = require('fs');
+for (const f of [process.env.DB_PATH, process.env.DB_PATH + '-wal', process.env.DB_PATH + '-shm']) {
+  try { fs.rmSync(f); } catch (e) { /* ignore */ }
+}
+
 const db = require('../db');
+// 建表而非 seed：本套件自己造样例数据，只需 schema 存在。
+require('../db/init').init(db);
 const { computeRefundSuggestion } = require('../utils/refund');
 
 const results = [];

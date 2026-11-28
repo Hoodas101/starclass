@@ -72,13 +72,43 @@ jobs:
             console.log('套件清单有效，共 ' + SUITES.length + ' 个。');
           "
 
+  data-consistency:
+    name: 数据一致性巡检（隔离种子库 + --strict）
+    # G14a：不直接接"部署后真实库"——存量生产库可能存在历史口径差异，直接拦截会阻断发布；
+    # 且 Docker 镜像不含 tools/、数据库在容器卷，runner 无法看到真实业务库。
+    # 这里先用与 seed.js 完全一致的隔离库验证巡检链路本身：建库→迁移→种子→strict 巡检。
+    # 真实库部署后告警/拦截仍属 A05，需运维策略裁决。
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 安装后端依赖
+        working-directory: backend
+        run: npm ci
+
+      - name: 初始化并填充隔离种子库
+        working-directory: backend
+        env:
+          DB_PATH: /tmp/ci-consistency.db
+        run: |
+          rm -f "$DB_PATH"
+          node db/init.js
+          node db/seed.js
+
+      - name: 严格巡检（异常即失败）
+        env:
+          DB_PATH: /tmp/ci-consistency.db
+        run: node tools/data-consistency-check.js --strict
+
   web-build:
-    name: 管理后台构建（Node 20）
-    # 前端范围如实说明：本作业只做「能不能构建」的门禁。
-    # 前端目前**零测试、零 lint**（web-admin/package.json 无 test / lint 脚本，
-    # 仓库内无 vitest / eslint 依赖与配置，web-admin 下也无 tsconfig.json）。
-    # 搭建前端测试与 lint 体系属于独立批次，本批次明确延后，不在此处假装覆盖。
-    # 因此前端侧当前的实际保护只有：Vite 构建通过 + 下面的 Docker 健康检查。
+    name: 管理后台测试与构建（Node 20）
+    # 前端保护：3 个测试套件（table-utils / xlsx-export / static-checks，
+    # 共 26 项断言，含 CSP 哈希、权限守卫、防注入等静态门禁）+ Vite 构建 + Docker 健康检查。
+    # lint / 类型检查尚未配置，属独立批次，此处不假装覆盖。
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -88,6 +118,9 @@ jobs:
       - name: 安装依赖
         working-directory: web-admin
         run: npm ci
+      - name: 前端测试（含静态守卫）
+        working-directory: web-admin
+        run: npm test
       - name: Vite 构建
         working-directory: web-admin
         run: npm run build
@@ -128,6 +161,43 @@ jobs:
             exit 1
           fi
           echo "无重复鉴权实现。"
+
+      - name: 禁止内联重复的管理员判定
+        # isAdminReq(req) 已是权威实现；禁止再内联
+        # `req.userRole === 'admin' || (u && u.role === 'admin')` 冗余模式。
+        # 该模式曾散落于 messages/schedules，与权威函数字节级等价却形成第二真相源。
+        # 修正：排除注释行（ADR-003 承诺"注释行不计"），并容忍空格差异防假阴性。
+        run: |
+          HITS=$(git grep -nE "userRole *=== *'admin' *\|\| *\( *u *&& *u\.role *=== *'admin'" -- 'backend/routes/*' \
+                 | grep -vE ':[0-9]+:[[:space:]]*(//|\*|/\*)' || true)
+          if [ -n "$HITS" ]; then
+            echo "$HITS"
+            echo "检测到内联管理员判定 —— 请改用 isAdminReq(req)。"
+            exit 1
+          fi
+          echo "无内联管理员判定残留。"
+
+      - name: 配置契约（.env.example ↔ 代码默认值）
+        run: node tools/check-env-contract.mjs
+
+      - name: 默认权限表跨端契约（后端权威 ↔ Web）
+        # 后端 DEFAULT_PERMS 是鉴权权威；Web usePerm.js 为其副本。
+        # 小程序副本在独立仓，主仓无法读取；可在小程序仓单独运行：
+        #   node tools/check-perms-contract.mjs --with-miniprogram <小程序仓路径>
+        run: node tools/check-perms-contract.mjs
+
+      - name: 失败响应体契约（所有状态码必须委托 fail/safeFail）
+        # G18 + A03：503 处 res.status(N).json 中 498 处走权威 fail/safeFail；
+        # 仅微信支付回调的 5 处 FAIL 协议体保留裸响应（带数量白名单）。
+        # 门禁含 13 例判别性自测：裸 4xx/5xx、动态状态码、注释伪造、白名单漂移、空扫描都会变红。
+        run: |
+          node tools/check-fail-contract.mjs
+          node tools/check-fail-contract-test.mjs
+
+      - name: 部署后数据巡检门禁接线（A05）
+        # 默认 warn 不阻断存量库；DATA_CHECK=strict 可升级为阻断。
+        # 自测用隔离库验证 0/1/2 三种退出码，并检查巡检早于 dist 快照与停服。
+        run: node tools/data-consistency-gate-test.mjs
 
       - name: 禁止在路由 / 服务入口散落 DDL
         # 建表 / 改表 / 建索引必须走 backend/migrations/。散落在路由里的

@@ -131,13 +131,14 @@ function success(data) {
 }
 
 /**
- * 统一失败响应
+ * 统一失败响应（对外错误信封的唯一实现）
  * @param {string} message - 错误信息
- * @param {number} code - 错误码（默认 1）
- * @returns {{code: number, data: null, message: string}}
+ * @param {number} code - 错误码（默认 1；可为 HTTP 同值码或 4031 等业务码）
+ * @param {*} [data=null] - 可选的附带数据（冲突详情、健康状态等），默认 null 保持旧行为
+ * @returns {{code: number, data: *, message: string}}
  */
-function fail(message, code = 1) {
-  return { code, data: null, message };
+function fail(message, code = 1, data = null) {
+  return { code, data, message };
 }
 
 /**
@@ -228,6 +229,8 @@ function isCoachReq(req) {
 // 默认权限必须与前端「按角色可见」的标签页保持一致（web-admin 的 hubs/*.vue 的 roles 字段），
 // 否则会出现「标签页按角色可见、接口却因缺少权限键而 403」的自相矛盾。
 // coachstats（教练课时）此前遗漏：课时标签页对 coach 角色可见，但默认权限里没有该键。
+// notice 刻意不在此表：/api/notifications/create 为管理员专属，授予 coach/sales 只会
+// 让前端出现"点进去 403"的幽灵入口（A02），故两端均按 role==='admin' 放行。
 const DEFAULT_PERMS = {
   admin: ['*'],
   coach: ['students', 'schedule', 'checkin', 'leave', 'coachstats'],
@@ -303,13 +306,12 @@ function escapeLike(str) {
 
 /**
  * 安全错误响应（不暴露内部细节）
- * @param {string} message - 用户可见的错误消息
- * @param {number} code - HTTP 状态码
- * @returns {{code: number, data: null, message: string}}
+ * 与 fail 的函数体完全相同（均为 {code, data:null, message}）：
+ * 语义差异体现在调用点的消息选择上，而非实现上。保留此别名以维持
+ * 885 处既有调用与"安全响应"的语义标注，不再重复函数体。
+ * @type {typeof fail}
  */
-function safeFail(message, code = 1) {
-  return { code, data: null, message };
-}
+const safeFail = fail;
 
 /**
  * 获取当前时间戳（毫秒）

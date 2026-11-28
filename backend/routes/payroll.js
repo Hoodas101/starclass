@@ -12,7 +12,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-const { generateId, success, fail, safeFail, getOpenId, now, formatDate, recordAudit } = require('../utils');
+const { generateId, success, fail, safeFail, getOpenId, now, formatDate, recordAudit, isAdminReq } = require('../utils');
 const {
   DEFAULT_RULE,
   normalizeRule,
@@ -27,14 +27,6 @@ const {
 } = require('../utils/payroll');
 
 // teachers.pay_rule 列已收编至 migrations/011
-
-function isAdmin(req) {
-  if (req.userRole === 'admin') return true;
-  const openid = getOpenId(req);
-  if (!openid) return false;
-  const u = db.prepare('SELECT role FROM users WHERE openid = ?').get(openid);
-  return !!(u && u.role === 'admin');
-}
 
 /**
  * 读取教练薪资规则；未配置时回退旧 class_fee 字段
@@ -154,7 +146,7 @@ function monthRange(month) {
  */
 router.get('/coaches', (req, res) => {
   try {
-    if (!isAdmin(req)) return res.status(403).json(safeFail('仅管理员可查看薪资结算'));
+    if (!isAdminReq(req)) return res.status(403).json(safeFail('仅管理员可查看薪资结算'));
     const range = monthRange(req.query.month);
     if (!range) return res.json(fail('月份格式应为 YYYY-MM'));
     const { startDate, endDate } = range;
@@ -199,7 +191,7 @@ router.get('/coach/:id', (req, res) => {
     if (!teacher) return res.json(fail('教练不存在'));
 
     // 权限：管理员 或 教练本人
-    if (!isAdmin(req)) {
+    if (!isAdminReq(req)) {
       const openid = getOpenId(req);
       const u = openid ? db.prepare('SELECT phone, role FROM users WHERE openid = ?').get(openid) : null;
       const mine = u && u.role === 'coach' && u.phone && u.phone === teacher.phone;
@@ -223,7 +215,7 @@ router.get('/coach/:id', (req, res) => {
  */
 router.put('/coach/:id/rule', (req, res) => {
   try {
-    if (!isAdmin(req)) return res.status(403).json(safeFail('仅管理员可设置薪资规则'));
+    if (!isAdminReq(req)) return res.status(403).json(safeFail('仅管理员可设置薪资规则'));
     const teacher = db.prepare("SELECT id, name, pay_rule, class_fee FROM teachers WHERE id = ?").get(req.params.id);
     if (!teacher) return res.json(fail('教练不存在'));
     const beforeRule = getPayRule(teacher);
@@ -255,7 +247,7 @@ router.put('/coach/:id/rule', (req, res) => {
  */
 router.post('/settle', (req, res) => {
   try {
-    if (!isAdmin(req)) return res.status(403).json(safeFail('仅管理员可执行薪资结算'));
+    if (!isAdminReq(req)) return res.status(403).json(safeFail('仅管理员可执行薪资结算'));
     const month = String(req.body.month || '');
     const range = monthRange(month);
     if (!range) return res.json(fail('月份格式应为 YYYY-MM'));
@@ -334,7 +326,7 @@ router.post('/settle', (req, res) => {
  */
 router.get('/logs', (req, res) => {
   try {
-    if (!isAdmin(req)) return res.status(403).json(safeFail('仅管理员可查看薪资结算记录'));
+    if (!isAdminReq(req)) return res.status(403).json(safeFail('仅管理员可查看薪资结算记录'));
     const month = req.query.month;
     let list;
     let total;
@@ -362,7 +354,7 @@ router.get('/logs', (req, res) => {
  */
 router.post('/logs/:id/void', (req, res) => {
   try {
-    if (!isAdmin(req)) return res.status(403).json(safeFail('仅管理员可作废结算记录'));
+    if (!isAdminReq(req)) return res.status(403).json(safeFail('仅管理员可作废结算记录'));
     const row = db.prepare('SELECT * FROM payroll_logs WHERE id = ?').get(req.params.id);
     if (!row) return res.json(fail('结算记录不存在'));
     if (row.status !== 'settled') return res.json(fail('仅已结算记录可作废'));

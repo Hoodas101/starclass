@@ -58,7 +58,7 @@ router.use((req, res, next) => {
       const u = db.prepare('SELECT role FROM users WHERE openid = ?').get(openid);
       if (u && (u.role === 'admin' || u.role === 'coach' || u.role === 'sales')) return next();
     }
-    return res.status(403).json({ code: 403, data: null, message: '无权访问设置' });
+    return res.status(403).json(fail('无权访问设置', 403));
   }
   if (req.userRole === 'admin') return next();
   const openid = getOpenId(req);
@@ -66,7 +66,7 @@ router.use((req, res, next) => {
     const u = db.prepare('SELECT role FROM users WHERE openid = ?').get(openid);
     if (u && u.role === 'admin') return next();
   }
-  return res.status(403).json({ code: 403, data: null, message: '仅管理员可修改设置' });
+  return res.status(403).json(fail('仅管理员可修改设置', 403));
 });
 
 // 表格列配置（*_columns）是「一个键 = 一整个对象」的覆盖语义，前端负责「重读 + 合并 + 写回」。
@@ -179,7 +179,7 @@ router.put('/', (req, res) => {
     // 仅管理员可写入系统设置（机构信息、积分/退费/推送规则、各表格字段配置等）。
     // 全局中间件只校验 JWT 身份（填充 req.openid），不区分角色；此处必须按角色二次把关，
     // 否则任意已登录的非管理员（销售/教练）都能篡改经营口径与表格列配置。
-    if (!isAdminReq(req)) return res.status(403).json({ code: 403, data: null, message: '仅管理员可操作' });
+    if (!isAdminReq(req)) return res.status(403).json(fail('仅管理员可操作', 403));
     const body = req.body || {};
     const currentTime = now();
     const upsert = db.prepare(`
@@ -280,7 +280,7 @@ router.put('/', (req, res) => {
  */
 router.get('/data-modules', (req, res) => {
   try {
-    if (!isAdminReq(req)) return res.status(403).json({ code: 403, data: null, message: '仅管理员可操作' });
+    if (!isAdminReq(req)) return res.status(403).json(fail('仅管理员可操作', 403));
     res.json(success({ modules: getModulesMeta() }));
   } catch (err) {
     console.error('[data-modules]', err && err.stack ? err.stack : err);
@@ -312,7 +312,7 @@ function releaseExportLock() {
 
 router.get('/export', (req, res) => {
   try {
-    if (!isAdminReq(req)) return res.status(403).json({ code: 403, data: null, message: '仅管理员可操作' });
+    if (!isAdminReq(req)) return res.status(403).json(fail('仅管理员可操作', 403));
     // 参数校验先于抢锁：缺参/非法范围属客户端错误，不应占用导出锁（否则一个 400 请求
     // 会让后续 30 秒内所有人都拿到 429）。utils/dataio.exportData 对缺失/非法的 from、to
     // 会抛错（无范围的全库导出已被刻意禁用），原先直接被 catch 成 500 —— 参数错误应回 400。
@@ -320,19 +320,19 @@ router.get('/export', (req, res) => {
     const fromRaw = req.query.from;
     const toRaw = req.query.to;
     if (fromRaw === undefined || fromRaw === '' || toRaw === undefined || toRaw === '') {
-      return res.status(400).json({ code: 400, data: null, message: '缺少必填参数 from / to（导出时间范围，epoch 毫秒）' });
+      return res.status(400).json(fail('缺少必填参数 from / to（导出时间范围，epoch 毫秒）', 400));
     }
     const from = Number(fromRaw);
     const to = Number(toRaw);
     if (!Number.isFinite(from) || !Number.isFinite(to)) {
-      return res.status(400).json({ code: 400, data: null, message: 'from / to 必须为数字（epoch 毫秒）' });
+      return res.status(400).json(fail('from / to 必须为数字（epoch 毫秒）', 400));
     }
     if (from > to) {
-      return res.status(400).json({ code: 400, data: null, message: 'from 不能晚于 to' });
+      return res.status(400).json(fail('from 不能晚于 to', 400));
     }
     // D5：同一时刻仅允许一个导出在跑，避免高开销导出并发拖垮服务（校验通过后才抢锁）。
     if (!tryAcquireExportLock()) {
-      return res.status(429).json({ code: 429, data: null, message: '导出进行中，请稍后再试' });
+      return res.status(429).json(fail('导出进行中，请稍后再试', 429));
     }
     try {
     // 必须带上操作者：导出是全量 PII 下载，审计行 actor_id 为空等于无从追溯是谁导出的
@@ -374,7 +374,7 @@ const importJson = bodyParser.json({ limit: '100mb' });
  */
 router.post('/import', importJson, (req, res) => {
   try {
-    if (!isAdminReq(req)) return res.status(403).json({ code: 403, data: null, message: '仅管理员可操作' });
+    if (!isAdminReq(req)) return res.status(403).json(fail('仅管理员可操作', 403));
     const body = req.body;
     const modules = req.query.modules
       ? String(req.query.modules).split(',').map((s) => s.trim()).filter(Boolean)
@@ -410,7 +410,7 @@ const rawUpload = bodyParser.raw({ type: 'application/octet-stream', limit: '300
 
 router.post('/db-restore', rawUpload, async (req, res) => {
   try {
-    if (!isAdminReq(req)) return res.status(403).json({ code: 403, data: null, message: '仅管理员可操作' });
+    if (!isAdminReq(req)) return res.status(403).json(fail('仅管理员可操作', 403));
     const buf = req.body;
     if (!Buffer.isBuffer(buf) || buf.length === 0) {
       return res.status(400).json(fail('未收到有效的备份文件'));
@@ -517,7 +517,7 @@ router.post('/db-restore', rawUpload, async (req, res) => {
  */
 router.get('/backups', (req, res) => {
   try {
-    if (!isAdminReq(req)) return res.status(403).json({ code: 403, data: null, message: '仅管理员可管理备份' });
+    if (!isAdminReq(req)) return res.status(403).json(fail('仅管理员可管理备份', 403));
     const config = getBackupConfig();
     const list = listBackups();
     res.json(success({ list, config, backupDir: path.basename(BACKUP_DIR) }));
@@ -532,7 +532,7 @@ router.get('/backups', (req, res) => {
  */
 router.post('/backups/create', async (req, res) => {
   try {
-    if (!isAdminReq(req)) return res.status(403).json({ code: 403, data: null, message: '仅管理员可创建备份' });
+    if (!isAdminReq(req)) return res.status(403).json(fail('仅管理员可创建备份', 403));
     // createBackup 是 async：必须 await，否则拿到的是 Promise，
     // result.success 恒为 undefined，接口会永远返回「备份失败」（含校验结果也拿不到）
     const result = await createBackup();
@@ -555,7 +555,7 @@ router.post('/backups/create', async (req, res) => {
  */
 router.delete('/backups/:filename', (req, res) => {
   try {
-    if (!isAdminReq(req)) return res.status(403).json({ code: 403, data: null, message: '仅管理员可删除备份' });
+    if (!isAdminReq(req)) return res.status(403).json(fail('仅管理员可删除备份', 403));
     const result = deleteBackup(req.params.filename);
     res.json(success({ deleted: true, filename: req.params.filename }));
   } catch (err) {

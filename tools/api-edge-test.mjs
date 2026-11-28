@@ -1,11 +1,22 @@
 // API 边界审计：异常输入应优雅失败（不 500 / 不崩溃），权限应拦截
+//
+// 注意：本工具会在真实数据库上执行 INSERT/UPDATE/DELETE（签到、请假、解绑、积分清理等），
+// 属于破坏性审计工具。为防止误运行污染真实数据，默认拒绝执行写操作。
+// 确有意运行时须显式设置环境变量：EDGE_TEST_ALLOW_MUTATE=1
+// 另需保证服务端已启动且指向同一数据库文件（默认 backend/db/data.db，可用 EDGE_TEST_DB 覆盖）。
 import path from 'node:path';
 import { execSync } from 'node:child_process'
 const __ROOT = (() => {
   const p = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
   return p;
 })();
-const DB = `${__ROOT}/backend/db/data.db`
+const DB = process.env.EDGE_TEST_DB || `${__ROOT}/backend/db/data.db`
+if (process.env.EDGE_TEST_ALLOW_MUTATE !== '1') {
+  console.error('[拒绝运行] 本工具会对数据库执行写操作（INSERT/UPDATE/DELETE）。')
+  console.error('如确认要在真实库上运行，请显式设置：EDGE_TEST_ALLOW_MUTATE=1')
+  console.error(`目标数据库：${DB}`)
+  process.exit(2)
+}
 execSync(`sqlite3 ${DB} "UPDATE points SET balance = balance - (SELECT p.amount FROM point_logs p WHERE p.reference_id LIKE 'share_%' AND p.student_id = points.student_id LIMIT 1), total_earned = total_earned - (SELECT p.amount FROM point_logs p WHERE p.reference_id LIKE 'share_%' AND p.student_id = points.student_id LIMIT 1) WHERE EXISTS (SELECT 1 FROM point_logs p WHERE p.reference_id LIKE 'share_%' AND p.student_id = points.student_id); DELETE FROM point_logs WHERE reference_id LIKE 'share_%';"`)
 const BASE = 'http://localhost:3001/api'
 let token = ''
