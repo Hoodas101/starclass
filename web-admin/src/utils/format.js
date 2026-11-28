@@ -72,16 +72,6 @@ export const formatMoney = (v, opts = {}) => {
   return symbol ? `¥${s}` : s
 }
 
-/**
- * 数字格式化（千分位，默认 0 位小数）。课时/次数/人数等非金额数值用这个。
- * @returns {string} 例：1,254
- */
-export const formatNumber = (v, decimals = 0) => {
-  const n = Number(v)
-  if (v === null || v === undefined || v === '' || Number.isNaN(n)) return '0'
-  return n.toLocaleString('zh-CN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
-}
-
 const pad2 = (n) => String(n).padStart(2, '0')
 
 /**
@@ -111,13 +101,6 @@ export const formatDate = (v, fallback = '—') => {
   const d = toDate(v)
   if (!d) return fallback
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
-}
-
-/** 中文短日期：MM月DD日（仅用于空间受限的表头/导航，语义需与 formatDate 一致） */
-export const formatDateCn = (v, fallback = '—') => {
-  const d = toDate(v)
-  if (!d) return fallback
-  return `${pad2(d.getMonth() + 1)}月${pad2(d.getDate())}日`
 }
 
 /** 日期 + 时间：YYYY-MM-DD HH:mm */

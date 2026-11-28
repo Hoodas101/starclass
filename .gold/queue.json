@@ -1,0 +1,24 @@
+{
+  "repo": "/Users/huanghoodas/edu-admin",
+  "worktree": "/Users/huanghoodas/edu-admin-gold",
+  "branch": "gold/entropy-reduction",
+  "baseline": {
+    "backend": "52/52 suites, 367 PASS / 0 FAIL / 0 WARN",
+    "frontend": "5 suites green, build 3.77s",
+    "commit": "c2967e8"
+  },
+  "tasks": [
+    {
+      "id": "GOLD-01",
+      "target": "backend/utils/timezone.js, backend/server.js:8, backend/utils/index.js:444,538, backend/routes/schedules.js:15, web-admin/src/utils/format.js:79,117, web-admin/src/utils/tableView.js:41",
+      "type": "dead-code-cleanup",
+      "roi_reason": "全仓零引用可证；纯删除+注释订正，零外部契约变化；降低认知负荷，避免误导后续 Agent（陈旧注释声称 timezone.js 是展示层统一入口但实际无人用）",
+      "status": "pending",
+      "commit_hash": null
+    }
+  ],
+  "convergence": {
+    "reason": "既有治理批次 1-16 已闭环全部高价值项；本轮二次独立扫描仅发现低 ROI 死代码。GOLD-01 完成后触发停机条件 3（连续扫描无高 ROI 任务）。",
+    "stop_condition_met": false
+  }
+}
