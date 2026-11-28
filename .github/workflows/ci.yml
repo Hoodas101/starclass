@@ -187,9 +187,9 @@ jobs:
         run: node tools/check-perms-contract.mjs
 
       - name: 失败响应体契约（所有状态码必须委托 fail/safeFail）
-        # G18 + A03：502 处 res.status(N).json 中 497 处走权威 fail/safeFail；
+        # G18 + A03：503 处 res.status(N).json 中 498 处走权威 fail/safeFail；
         # 仅微信支付回调的 5 处 FAIL 协议体保留裸响应（带数量白名单）。
-        # 门禁含 12 例判别性自测：注入裸 4xx/5xx、注释伪造、白名单漂移、空扫描都会变红。
+        # 门禁含 13 例判别性自测：裸 4xx/5xx、动态状态码、注释伪造、白名单漂移、空扫描都会变红。
         run: |
           node tools/check-fail-contract.mjs
           node tools/check-fail-contract-test.mjs

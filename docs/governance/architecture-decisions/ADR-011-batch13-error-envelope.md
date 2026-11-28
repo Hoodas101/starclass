@@ -22,13 +22,14 @@
 ## 改动
 
 - `backend/utils/index.js`：`fail(message, code = 1, data = null)`；`safeFail` 仍为同体别名。
-- `backend/routes/admin.js` / `finance.js` / `settings.js`、`backend/server.js`：32 处裸响应改为 `fail(msg, code[, data])`，含：
+- `backend/routes/admin.js` / `finance.js` / `settings.js`、`backend/server.js`：33 处裸响应改为 `fail(msg, code[, data])`，含：
   - `4031` 强制改密：`fail('...', 4031)`，双端跳转语义不变；
   - 场地冲突 400：`fail(msg, 400, classroomConflictPayload(conflicts))`；
   - 健康检查 503：`fail('数据库不可用', 503, { status: 'db_error', time })`；
-  - Express 兜底 500 不再白名单，改走 `fail(..., 500)`。
-- `tools/check-fail-contract.mjs`：扫描范围从 500 扩到所有 `res.status(N).json`；白名单收敛为"wxpay FAIL 且必须恰好 5 处"，数量漂移即失败。
-- `tools/check-fail-contract-test.mjs`：自测从 10 例扩到 12 例，新增裸 403 与"条件守卫后 return"漏报用例；修正前缀判定（`if (...) return res...` 也算响应语句）。
+  - Express 兜底 500 不再白名单，改走 `fail(..., 500)`；
+  - 框架客户端错误（动态 `res.status(status)`，400/413/415）同样改走 `fail(msg, status)`。
+- `tools/check-fail-contract.mjs`：扫描范围从 500 扩到所有 `res.status(N).json`（含动态变量 `status`）；白名单收敛为"wxpay FAIL 且必须恰好 5 处"，数量漂移即失败。
+- `tools/check-fail-contract-test.mjs`：自测从 10 例扩到 13 例，新增裸 403、条件守卫后 return、动态状态码三类漏报用例；修正前缀判定（`if (...) return res...` 也算响应语句）。
 - CI 与 `npm run check:fail` 继续复用同一门禁。
 
 ## 兼容性
@@ -39,7 +40,7 @@
 
 ## 验证
 
-- 门禁实仓：502 处错误响应 / 497 委托 / 5 微信协议白名单 / 0 越界。
-- 判别自测：12/12（含 4xx 裸响应、条件 return、注释/字符串伪造、白名单数量漂移、空扫描）。
+- 门禁实仓：503 处错误响应 / 498 委托 / 5 微信协议白名单 / 0 越界。
+- 判别自测：13/13（含 4xx 裸响应、条件 return、动态状态码、注释/字符串伪造、白名单数量漂移、空扫描）。
 - 后端全量：51/51 套件，367 PASS / 0 FAIL / 0 WARN。
 - 前端与小程序门禁在合入前复验。

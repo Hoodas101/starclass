@@ -332,7 +332,7 @@ app.use((err, req, res, next) => {
   const status = Number(err.status || err.statusCode) || 500;
   if (status >= 400 && status < 500) {
     console.warn('[Client Error]', status, err.type || err.message);
-    return res.status(status).json({ code: status, data: null, message: CLIENT_ERR_MSG[status] || '请求有误，请检查后重试' });
+    return res.status(status).json(fail(CLIENT_ERR_MSG[status] || '请求有误，请检查后重试', status));
   }
   console.error('[Server Error]', err);
   res.status(500).json(fail('服务器开小差了，请稍后重试', 500));

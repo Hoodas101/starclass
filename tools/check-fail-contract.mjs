@@ -115,7 +115,9 @@ function scanFile(full) {
   const code = stripComments(src, true)
   const textLines = stripComments(src, false).split('\n')
   const found = []
-  const statusResponse = /res\s*\.\s*status\s*\(\s*(\d{3})\s*\)\s*\.\s*json\s*\(/g
+  // 状态码既可能是字面量 500，也可能是变量 status（Express 客户端错误兜底）。
+  // 这里只排除嵌套括号，足以覆盖当前仓库形态，避免动态状态码成为审计盲区。
+  const statusResponse = /res\s*\.\s*status\s*\(\s*([^()]*?)\s*\)\s*\.\s*json\s*\(/g
 
   for (const m of code.matchAll(statusResponse)) {
     const line = lineOf(code, m.index)

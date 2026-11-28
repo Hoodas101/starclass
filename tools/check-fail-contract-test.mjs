@@ -14,7 +14,8 @@
  *   9) 注入裸 403 → exit 1（证明门禁覆盖全部状态码，不只是 500）
  *  10) 删除白名单命中 → exit 1 且 staleWhitelist=1
  *  11) 条件守卫后的裸响应不漏报
- *  12) 扫描不到任何错误响应 → exit 1（防静默跳过）
+ *  12) 动态状态码 res.status(status) 的裸响应不漏报
+ *  13) 扫描不到任何错误响应 → exit 1（防静默跳过）
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -173,6 +174,17 @@ res.status(500).json({ code: 1 });
   fs.unlinkSync(conditional)
   console.log('✓ 条件守卫后的裸响应不漏报')
 
+  // 动态状态码不能被只匹配 \d{3} 的正则漏掉（server.js 客户端错误兜底即此形态）
+  const dynamicStatus = path.join(tmp, 'backend', 'routes', 'dynamic-status.js')
+  fs.writeFileSync(dynamicStatus, "module.exports = (status) => { return res.status(status).json({ code: status, data: null, message: 'x' }); };\n")
+  const dynamicResult = run(tmp)
+  assert.equal(dynamicResult.status, 1)
+  assert.equal(dynamicResult.report.violations.length, 1)
+  assert.equal(dynamicResult.report.violations[0].file, 'backend/routes/dynamic-status.js')
+  assert.equal(dynamicResult.report.violations[0].status, 'status')
+  fs.unlinkSync(dynamicStatus)
+  console.log('✓ 动态状态码 res.status(status) 不漏报')
+
   fs.unlinkSync(path.join(tmp, 'backend', 'routes', 'wxpay.js'))
   const stale = run(tmp)
   assert.equal(stale.status, 1)
@@ -186,7 +198,7 @@ res.status(500).json({ code: 1 });
   assert.equal(empty.report.ok, false)
   console.log('✓ 扫描不到错误响应时门禁变红（防静默跳过）')
 
-  console.log('\n失败响应体契约门禁自测：12/12 通过')
+  console.log('\n失败响应体契约门禁自测：13/13 通过')
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true })
 }
