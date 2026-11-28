@@ -19,6 +19,10 @@ import { fileURLToPath } from 'node:url'
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const rootArg = process.argv.indexOf('--root')
+if (rootArg >= 0 && !process.argv[rootArg + 1]) {
+  console.error('--root 需要目录参数')
+  process.exit(1)
+}
 const ROOT = rootArg >= 0 ? path.resolve(process.argv[rootArg + 1]) : path.resolve(scriptDir, '..')
 
 const ALLOWED_BARE_500 = [
@@ -35,10 +39,11 @@ const ALLOWED_BARE_500 = [
 ]
 
 /**
- * 逐行扫描；这里刻意不写完整 JS lexer。
+ * 逐行扫描并剥离注释；这里刻意不写完整 JS lexer。
  * 理由：本仓库的 500 响应均为单行表达式，且正则字面量中可能出现引号
  * （settings.js 的 `tmp.replace(/'/g, "''")`），轻量字符串状态机会被正则误判为字符串。
- * 只需跳过整行注释、行内 `//` 之后的命中，并要求语句以 res / return res 起始，复杂度与误报率都更低。
+ * 处理规则：跨行块注释状态 + 行内 // 截断 + 语句必须以 res / return res 起始。
+ * canonical 与白名单标记只在截断后的代码段上判定，注释不能伪造通过。
  */
 function scanFile(full) {
   const rel = path.relative(ROOT, full).split(path.sep).join('/')
@@ -46,26 +51,44 @@ function scanFile(full) {
   const found = []
   let failCalls = 0
   let throws = 0
+  let inBlock = false
 
   src.split('\n').forEach((line, idx) => {
-    const trimmed = line.trim()
-    if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) return
-
-    const statusIdx = line.search(/res\s*\.\s*status\s*\(\s*500\s*\)/)
-    // 真实响应语句均以 res / return res 起始；字符串里的日志文案（如 const msg = 'res.status(500)'）不算。
-    if (statusIdx >= 0 && /^(?:return\s+)?(?:await\s+)?res\b/.test(trimmed)) {
-      const commentIdx = line.indexOf('//')
-      if (commentIdx < 0 || commentIdx > statusIdx) {
-        found.push({
-          file: rel,
-          line: idx + 1,
-          canonical: /\.\s*json\s*\(\s*(?:safeFail|fail)\s*\(/.test(line),
-          source: trimmed,
-        })
-      }
+    let effective = line
+    if (inBlock) {
+      const end = effective.indexOf('*/')
+      if (end < 0) return
+      effective = effective.slice(end + 2)
+      inBlock = false
     }
-    failCalls += (line.match(/\b(?:safeFail|fail)\s*\(/g) || []).length
-    throws += (line.match(/\bthrow\b/g) || []).length
+    // 删除本行块注释段，保留其后的代码；未闭合则记录跨行状态并截断。
+    for (;;) {
+      const bs = effective.indexOf('/*')
+      const ls = effective.indexOf('//')
+      if (bs >= 0 && (ls < 0 || bs < ls)) {
+        const be = effective.indexOf('*/', bs + 2)
+        if (be < 0) { inBlock = true; effective = effective.slice(0, bs); break }
+        effective = effective.slice(0, bs) + ' '.repeat(be + 2 - bs) + effective.slice(be + 2)
+        continue
+      }
+      if (ls >= 0) effective = effective.slice(0, ls)
+      break
+    }
+
+    const code = effective.trim()
+    if (!code) return
+    const statusIdx = effective.search(/res\s*\.\s*status\s*\(\s*500\s*\)/)
+    // 真实响应语句均以 res / return res 起始；字符串里的日志文案（如 const msg = 'res.status(500)'）不算。
+    if (statusIdx >= 0 && /^(?:return\s+)?(?:await\s+)?res\b/.test(code)) {
+      found.push({
+        file: rel,
+        line: idx + 1,
+        canonical: /\.\s*json\s*\(\s*(?:safeFail|fail)\s*\(/.test(effective.slice(statusIdx)),
+        source: code,
+      })
+    }
+    failCalls += (code.match(/\b(?:safeFail|fail)\s*\(/g) || []).length
+    throws += (code.match(/\bthrow\b/g) || []).length
   })
 
   return { found, failCalls, throws }

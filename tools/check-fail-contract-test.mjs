@@ -4,9 +4,12 @@
  *
  * 用例：
  *   1) 合法夹具（含注释/字符串中的 500 与正则字面量里的单引号）→ exit 0
- *   2) 注入裸 500 → exit 1 且 violations=1
- *   3) 删除白名单命中 → exit 1 且 staleWhitelist=1
- *   4) 扫描不到任何 500 → exit 1（防静默跳过）
+ *   2) 行尾注释伪造 fail/safeFail → exit 1
+ *   3) 跨行块注释中的伪 500 → 不误报
+ *   4) 行尾注释伪造白名单标记 → exit 1
+ *   5) 注入裸 500 → exit 1 且 violations=1
+ *   6) 删除白名单命中 → exit 1 且 staleWhitelist=1
+ *   7) 扫描不到任何 500 → exit 1（防静默跳过）
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -61,6 +64,37 @@ try {
   assert.equal(valid.report.counts.bare500, 2)
   console.log('✓ 合法夹具通过；注释/字符串中的 500 与正则单引号均未误报')
 
+  // 行尾注释不能伪造 canonical：// .json(fail( 不应让裸 500 过关
+  const fakeCanonical = path.join(tmp, 'backend', 'routes', 'comment-fake.js')
+  fs.writeFileSync(fakeCanonical, 'res.status(500).json({ code: 1 }); // .json(fail(\n')
+  const canonicalBypass = run(tmp)
+  assert.equal(canonicalBypass.status, 1)
+  assert.equal(canonicalBypass.report.violations.length, 1)
+  assert.equal(canonicalBypass.report.violations[0].file, 'backend/routes/comment-fake.js')
+  fs.unlinkSync(fakeCanonical)
+  console.log('✓ 行尾注释不能伪造 fail/safeFail 委托')
+
+  // 跨行块注释中的伪 500 不应误报
+  const blockFake = path.join(tmp, 'backend', 'routes', 'block-fake.js')
+  fs.writeFileSync(blockFake, '/*\nres.status(500).json({ code: 1 });\n*/\nmodule.exports = () => true\n')
+  const blockResult = run(tmp)
+  assert.equal(blockResult.status, 0)
+  assert.equal(blockResult.report.counts.status500, 4)
+  fs.unlinkSync(blockFake)
+  console.log('✓ 跨行块注释中的伪 500 不误报')
+
+  // 行尾注释不能伪造白名单标记
+  fs.writeFileSync(path.join(tmp, 'backend', 'routes', 'wxpay.js'), `module.exports = () => {
+  res.status(500).json({ code: 1 }); // code: 'FAIL'
+}
+`)
+  const markerBypass = run(tmp)
+  assert.equal(markerBypass.status, 1)
+  assert.equal(markerBypass.report.staleWhitelist.length, 1)
+  assert.equal(markerBypass.report.violations.length, 1)
+  fs.writeFileSync(path.join(tmp, 'backend', 'routes', 'wxpay.js'), WXPAY_ROUTE)
+  console.log('✓ 行尾注释不能伪造白名单标记')
+
   fs.writeFileSync(path.join(tmp, 'backend', 'routes', 'bad.js'), 'res.status(500).json({ code: 1 });\n')
   const violation = run(tmp)
   assert.equal(violation.status, 1)
@@ -82,7 +116,7 @@ try {
   assert.equal(empty.report.ok, false)
   console.log('✓ 扫描不到 500 时门禁变红（防静默跳过）')
 
-  console.log('\n失败响应体契约门禁自测：4/4 通过')
+  console.log('\n失败响应体契约门禁自测：7/7 通过')
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true })
 }
