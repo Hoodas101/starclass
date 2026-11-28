@@ -15,6 +15,8 @@
     "test": "node backend/tests/run-all.cjs",
     "test:backend": "node backend/tests/full-system.test.js",
     "verify": "node tools/verify-all.mjs",
+    "check:fail": "node tools/check-fail-contract.mjs",
+    "check:fail:test": "node tools/check-fail-contract-test.mjs",
     "install:all": "cd backend && npm install && cd ../web-admin && npm install"
   },
   "dependencies": {},

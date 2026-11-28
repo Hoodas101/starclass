@@ -186,6 +186,14 @@ jobs:
         #   node tools/check-perms-contract.mjs --with-miniprogram <小程序仓路径>
         run: node tools/check-perms-contract.mjs
 
+      - name: 失败响应体契约（500 必须委托 fail/safeFail）
+        # G18：228 处 res.status(500) 中 226 处已走权威 fail/safeFail；
+        # 仅 wxpay 回调 FAIL 与 Express 兜底 500 两处有协议理由保留裸响应。
+        # 门禁含判别性自测：注入裸 500 / 白名单失效 / 空扫描都会变红。
+        run: |
+          node tools/check-fail-contract.mjs
+          node tools/check-fail-contract-test.mjs
+
       - name: 禁止在路由 / 服务入口散落 DDL
         # 建表 / 改表 / 建索引必须走 backend/migrations/。散落在路由里的
         # `CREATE TABLE IF NOT EXISTS` 对「表已存在但结构较旧」的库是静默空操作，
