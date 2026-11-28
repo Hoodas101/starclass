@@ -21,7 +21,7 @@ const REFUND_TS_SQL = 'COALESCE(NULLIF(last_refunded_at, 0), updated_at)';
 
 // 所有财务接口仅管理员可访问
 router.use((req, res, next) => {
-  if (!isAdminReq(req)) return res.status(403).json({ code: 403, data: null, message: '仅管理员可查看财务报表' });
+  if (!isAdminReq(req)) return res.status(403).json(fail('仅管理员可查看财务报表', 403));
   next();
 });
 

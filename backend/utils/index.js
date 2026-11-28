@@ -131,13 +131,14 @@ function success(data) {
 }
 
 /**
- * 统一失败响应
+ * 统一失败响应（对外错误信封的唯一实现）
  * @param {string} message - 错误信息
- * @param {number} code - 错误码（默认 1）
- * @returns {{code: number, data: null, message: string}}
+ * @param {number} code - 错误码（默认 1；可为 HTTP 同值码或 4031 等业务码）
+ * @param {*} [data=null] - 可选的附带数据（冲突详情、健康状态等），默认 null 保持旧行为
+ * @returns {{code: number, data: *, message: string}}
  */
-function fail(message, code = 1) {
-  return { code, data: null, message };
+function fail(message, code = 1, data = null) {
+  return { code, data, message };
 }
 
 /**

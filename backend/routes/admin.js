@@ -122,21 +122,21 @@ router.use((req, res, next) => {
     const u = getReqUser(req);
     if (u && (u.role === 'admin' || u.role === 'coach' || hasPerm(u, 'dashboard') || hasPerm(u, 'sales'))) return next();
   }
-  return res.status(403).json({ code: 403, data: null, message: '仅管理员可访问管理接口' });
+  return res.status(403).json(fail('仅管理员可访问管理接口', 403));
 });
 
 // 写操作 / 敏感数据：仍要求管理员
 // isAdminReq 统一来自 utils（此前本文件与另外 4 个路由各自复制了一份实现）
 const adminOnly = (req, res, next) => {
   if (isAdminReq(req)) return next();
-  return res.status(403).json({ code: 403, data: null, message: '仅管理员可操作' });
+  return res.status(403).json(fail('仅管理员可操作', 403));
 };
 
 // 参考资源只读：教师/场地/活动列表供教练/销售在下拉与筛选中使用（写操作仍由 adminOnly 守护）
 const staffRead = (req, res, next) => {
   const u = getReqUser(req);
   if (u && (u.role === 'admin' || u.role === 'coach' || hasPerm(u, 'dashboard') || hasPerm(u, 'sales'))) return next();
-  return res.status(403).json({ code: 403, data: null, message: '无访问权限' });
+  return res.status(403).json(fail('无访问权限', 403));
 };
 
 /**
@@ -146,7 +146,7 @@ const staffRead = (req, res, next) => {
  */
 const dashboardGuard = (req, res, next) => {
   if (!isAdminReq(req) && !hasPerm(getReqUser(req), 'dashboard')) {
-    return res.status(403).json({ code: 403, data: null, message: '无权限查看数据看板' });
+    return res.status(403).json(fail('无权限查看数据看板', 403));
   }
   next();
 };
@@ -1460,11 +1460,11 @@ router.put('/classrooms/:id', adminOnly, (req, res) => {
     if (willDeactivate) {
       conflicts = classroomFutureConflicts(req.params.id);
       if (conflicts.length && confirmCascade !== true) {
-        return res.status(400).json({
-          code: 400,
-          data: classroomConflictPayload(conflicts),
-          message: `该场地仍有 ${conflicts.length} 场未来排期，停用前请先调整；如确认继续停用，请再次确认`,
-        });
+        return res.status(400).json(fail(
+          `该场地仍有 ${conflicts.length} 场未来排期，停用前请先调整；如确认继续停用，请再次确认`,
+          400,
+          classroomConflictPayload(conflicts)
+        ));
       }
     }
 
@@ -1535,11 +1535,11 @@ router.delete('/classrooms/:id', adminOnly, (req, res) => {
       || req.query.confirmCascade === 'true';
     const conflicts = classroomFutureConflicts(req.params.id);
     if (conflicts.length && !confirmCascade) {
-      return res.status(400).json({
-        code: 400,
-        data: classroomConflictPayload(conflicts),
-        message: `该场地仍有 ${conflicts.length} 场未来排期，删除前请先调整；如确认强制删除请带 confirmCascade:true 解除占用`,
-      });
+      return res.status(400).json(fail(
+        `该场地仍有 ${conflicts.length} 场未来排期，删除前请先调整；如确认强制删除请带 confirmCascade:true 解除占用`,
+        400,
+        classroomConflictPayload(conflicts)
+      ));
     }
     const detached = db.transaction(() => {
       db.prepare("UPDATE classrooms SET status = 'inactive' WHERE id = ?").run(req.params.id);

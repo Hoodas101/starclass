@@ -14,7 +14,7 @@ const bodyParser = require('body-parser');
 const path = require('path');
 const crypto = require('crypto');
 
-const { verifyToken } = require('./utils');
+const { verifyToken, fail } = require('./utils');
 const { isForcePasswordChange } = require('./utils/security');
 const { generateClassReminders, generateLowClassReminders, generateRenewalReminders } = require('./utils/reminders');
 const { expireOverdueCards } = require('./utils/card-lifecycle');
@@ -137,7 +137,7 @@ app.use((req, res, next) => {
   entry.count++;
   rateLimitMap.set(ip, entry);
   if (entry.count > RATE_MAX) {
-    return res.status(429).json({ code: 429, data: null, message: '请求过于频繁，请稍后重试' });
+    return res.status(429).json(fail('请求过于频繁，请稍后重试', 429));
   }
   next();
 });
@@ -192,14 +192,14 @@ app.use((req, res, next) => {
       try {
         const u = db.prepare('SELECT token_version, status FROM users WHERE openid = ?').get(payload.openid);
         if (!u) {
-          return res.status(401).json({ code: 401, data: null, message: '登录状态已失效，请重新登录' });
+          return res.status(401).json(fail('登录状态已失效，请重新登录', 401));
         }
         // 仅对显式非 active 的账号拒绝（历史行可能无 status 值）
         if (u.status && u.status !== 'active') {
-          return res.status(401).json({ code: 401, data: null, message: '账号已停用，请联系管理员' });
+          return res.status(401).json(fail('账号已停用，请联系管理员', 401));
         }
         if ((u.token_version || 0) !== (payload.tv || 0)) {
-          return res.status(401).json({ code: 401, data: null, message: '登录状态已失效，请重新登录' });
+          return res.status(401).json(fail('登录状态已失效，请重新登录', 401));
         }
       } catch (e) {
         // 吊销校验因 DB 异常未能执行（fail-open）：记录告警，便于监控异常窗口
@@ -212,17 +212,14 @@ app.use((req, res, next) => {
       // mcp 由登录时判定一次后写入 JWT claim（bcrypt 开销大，不能每请求比对）。
       if (payload.mcp === 1 && isForcePasswordChange() && ['admin', 'coach', 'sales'].includes(payload.role)) {
         if (!FORCE_PWD_ALLOWED_PATHS.includes(p)) {
-          return res.status(403).json({
-            code: 4031, data: null,
-            message: '当前仍是系统默认口令，请先修改密码后再使用系统',
-          });
+          return res.status(403).json(fail('当前仍是系统默认口令，请先修改密码后再使用系统', 4031));
         }
       }
       return next();
     }
   }
 
-  return res.status(401).json({ code: 401, data: null, message: '未登录或登录已过期' });
+  return res.status(401).json(fail('未登录或登录已过期', 401));
 });
 
 // 登录接口限流：默认 100 次失败/15 分钟/IP（可用 LOGIN_RATE_LIMIT 环境变量调整）
@@ -237,7 +234,7 @@ const loginThrottle = (req, res, next) => {
   const now = Date.now();
   const recent = (loginAttempts.get(ip) || []).filter(t => now - t < LOGIN_RATE_WINDOW);
   if (recent.length >= LOGIN_RATE_LIMIT) {
-    return res.status(429).json({ code: 429, data: null, message: '登录尝试过于频繁，请15分钟后再试' });
+    return res.status(429).json(fail('登录尝试过于频繁，请15分钟后再试', 429));
   }
   // 只把**失败**计入：办公室/学校共享出口（NAT 同 IP）下正常成功登录不应相互累积，
   // 第 100 个从未输错的用户也不该被 429 封锁 15 分钟。阈值与窗口不变，防暴破能力不降级。
@@ -282,7 +279,7 @@ app.get('/api/health', (req, res) => {
     res.json({ code: 0, data: { status: 'ok', time: Date.now() }, message: '服务运行正常' });
   } catch (e) {
     console.error('[health] DB 探测失败:', e.message);
-    res.status(503).json({ code: 503, data: { status: 'db_error', time: Date.now() }, message: '数据库不可用' });
+    res.status(503).json(fail('数据库不可用', 503, { status: 'db_error', time: Date.now() }));
   }
 });
 
@@ -317,7 +314,7 @@ app.get('/api/terms', settingsRoutes.termsHandler);
 
 // 显式 /api 404：所有已注册的 /api/* 路由都未匹配时，返回结构化 404（不影响已注册接口，也不影响 SPA 回退）
 app.use('/api', (req, res) => {
-  res.status(404).json({ code: 404, data: null, message: '接口不存在' });
+  res.status(404).json(fail('接口不存在', 404));
 });
 
 // 统一错误处理（不暴露内部细节）
@@ -338,7 +335,7 @@ app.use((err, req, res, next) => {
     return res.status(status).json({ code: status, data: null, message: CLIENT_ERR_MSG[status] || '请求有误，请检查后重试' });
   }
   console.error('[Server Error]', err);
-  res.status(500).json({ code: 500, data: null, message: '服务器开小差了，请稍后重试' });
+  res.status(500).json(fail('服务器开小差了，请稍后重试', 500));
 });
 
 // 启动
