@@ -2,7 +2,7 @@
 
 > 工作分支：`refactor/entropy-reduction`（隔离 worktree：`/Users/huanghoodas/edu-admin-governance`）
 > 基线版本：`c767181`（main，2026-11-28）
-> 当前 HEAD：主仓 `a85053f`；小程序仓 `d032987`
+> 当前 HEAD：主仓 `180dbc3`（代码批次终态 `a85053f`）；小程序仓 `d032987`
 > 目标：系统性降熵、归一化、解耦、复杂度治理；每批独立 commit；持续形成完整闭环。
 
 ## 行为基线（已验证）
