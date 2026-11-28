@@ -10,7 +10,9 @@
  *   5) 字符串中的 /* 不能吞掉后续裸 500 → exit 1
  *   6) 注入裸 500 → exit 1 且 violations=1
  *   7) 删除白名单命中 → exit 1 且 staleWhitelist=1
- *   8) 扫描不到任何 500 → exit 1（防静默跳过）
+ *   8) 跨行 res.status(500) → exit 1
+ *   9) 多行模板字符串中的伪 500 → 不误报
+ *  10) 扫描不到任何 500 → exit 1（防静默跳过）
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -109,6 +111,28 @@ res.status(500).json({ code: 1 });
   fs.unlinkSync(stringBlockFake)
   console.log('✓ 字符串中的 /* 不会吞掉后续裸 500')
 
+  // 跨行响应表达式不能被逐行匹配漏掉
+  const multiBare = path.join(tmp, 'backend', 'routes', 'multi-bare.js')
+  fs.writeFileSync(multiBare, `res.status(
+  500
+).json({ code: 1 });
+`)
+  const multiResult = run(tmp)
+  assert.equal(multiResult.status, 1)
+  assert.equal(multiResult.report.violations.length, 1)
+  assert.equal(multiResult.report.violations[0].file, 'backend/routes/multi-bare.js')
+  fs.unlinkSync(multiBare)
+  console.log('✓ 跨行 res.status(500) 不再漏报')
+
+  // 多行模板字符串中的伪语句不应误报
+  const templateFake = path.join(tmp, 'backend', 'routes', 'template-fake.js')
+  fs.writeFileSync(templateFake, 'const t = `\nres.status(500).json({ code: 1 });\n`\nmodule.exports = t\n')
+  const templateResult = run(tmp)
+  assert.equal(templateResult.status, 0)
+  assert.equal(templateResult.report.counts.status500, 4)
+  fs.unlinkSync(templateFake)
+  console.log('✓ 多行模板字符串中的伪 500 不误报')
+
   fs.writeFileSync(path.join(tmp, 'backend', 'routes', 'bad.js'), 'res.status(500).json({ code: 1 });\n')
   const violation = run(tmp)
   assert.equal(violation.status, 1)
@@ -130,7 +154,7 @@ res.status(500).json({ code: 1 });
   assert.equal(empty.report.ok, false)
   console.log('✓ 扫描不到 500 时门禁变红（防静默跳过）')
 
-  console.log('\n失败响应体契约门禁自测：8/8 通过')
+  console.log('\n失败响应体契约门禁自测：10/10 通过')
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true })
 }

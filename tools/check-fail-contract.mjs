@@ -42,11 +42,12 @@ const REGEX_PREFIX = new Set(['', '(', '=', ':', ',', '[', '!', '&', '|', '?', '
 const REGEX_WORDS = new Set(['return', 'case', 'throw', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void'])
 
 /**
- * 剥离注释但保留字符串与正则字面量。
- * 不把 `/'/g` 里的引号当字符串起点，也不把字符串里的 `/*` 当注释起点——两类误判
- * 分别会造成漏扫与"后续裸 500 被吞掉"。只做必要的词法状态，不解析 JS 语法。
+ * 剥离注释并按需保留字符串/正则内容。
+ * blankStrings=true：字符串与正则内容置为空格（保留换行），用于 500 判定；
+ * blankStrings=false：原样保留字面量，用于白名单标记（如 code: 'FAIL'）匹配。
+ * 不把 `/'/g` 里的引号当字符串起点，也不把字符串里的 `/*` 当注释起点。
  */
-function stripComments(src) {
+function stripComments(src, blankStrings = false) {
   let out = ''
   let i = 0
   let state = 'code'
@@ -54,8 +55,9 @@ function stripComments(src) {
   let regexClass = false
   let lastSig = ''
   let word = ''
-
+  const emitLiteral = (ch) => { out += blankStrings ? (ch === '\n' ? '\n' : ' ') : ch }
   const isRegexStart = () => REGEX_PREFIX.has(lastSig) || REGEX_WORDS.has(lastSig)
+
   while (i < src.length) {
     const c = src[i]
     const n = src[i + 1]
@@ -72,15 +74,15 @@ function stripComments(src) {
       continue
     }
     if (state === 'string') {
-      out += c
-      if (c === '\\') { if (n !== undefined) out += n; i += 2; continue }
+      emitLiteral(c)
+      if (c === '\\') { if (n !== undefined) emitLiteral(n); i += 2; continue }
       if (c === quote) { state = 'code'; quote = null; lastSig = 'x' }
       i++
       continue
     }
     if (state === 'regex') {
-      out += c
-      if (c === '\\') { if (n !== undefined) out += n; i += 2; continue }
+      emitLiteral(c)
+      if (c === '\\') { if (n !== undefined) emitLiteral(n); i += 2; continue }
       if (c === '[') regexClass = true
       else if (c === ']') regexClass = false
       else if (c === '/' && !regexClass) { state = 'code'; lastSig = 'x' }
@@ -94,8 +96,8 @@ function stripComments(src) {
 
     if (c === '/' && n === '/') { state = 'line'; i += 2; continue }
     if (c === '/' && n === '*') { state = 'block'; i += 2; continue }
-    if (c === '/' && isRegexStart()) { state = 'regex'; regexClass = false; out += c; i++; continue }
-    if (c === "'" || c === '"' || c === '`') { state = 'string'; quote = c; out += c; i++; continue }
+    if (c === '/' && isRegexStart()) { state = 'regex'; regexClass = false; emitLiteral(c); i++; continue }
+    if (c === "'" || c === '"' || c === '`') { state = 'string'; quote = c; emitLiteral(c); i++; continue }
 
     out += c
     lastSig = c
@@ -104,34 +106,39 @@ function stripComments(src) {
   return out
 }
 
+const lineOf = (src, index) => src.slice(0, index).split('\n').length
+
 /**
- * 逐行扫描已剥离注释的源码；真实响应语句均以 res / return res 起始，
- * 字符串里的日志文案（如 const msg = 'res.status(500)'）不算。
+ * 在空白化字符串后的代码视图上做全局匹配，因此跨行 `res.status(\n500\n)` 也能识别；
+ * 真实响应语句均以 res / return res 起始，字符串里的伪语句已被空白化。
  */
 function scanFile(full) {
   const rel = path.relative(ROOT, full).split(path.sep).join('/')
-  const lines = stripComments(fs.readFileSync(full, 'utf8')).split('\n')
+  const src = fs.readFileSync(full, 'utf8')
+  const code = stripComments(src, true)
+  const textLines = stripComments(src, false).split('\n')
   const found = []
-  let failCalls = 0
-  let throws = 0
+  const status500 = /res\s*\.\s*status\s*\(\s*500\s*\)\s*\.\s*json\s*\(/g
 
-  lines.forEach((line, idx) => {
-    const code = line.trim()
-    if (!code) return
-    const statusIdx = line.search(/res\s*\.\s*status\s*\(\s*500\s*\)/)
-    if (statusIdx >= 0 && /^(?:return\s+)?(?:await\s+)?res\b/.test(code)) {
-      found.push({
-        file: rel,
-        line: idx + 1,
-        canonical: /\.\s*json\s*\(\s*(?:safeFail|fail)\s*\(/.test(line.slice(statusIdx)),
-        source: code,
-      })
-    }
-    failCalls += (code.match(/\b(?:safeFail|fail)\s*\(/g) || []).length
-    throws += (code.match(/\bthrow\b/g) || []).length
-  })
+  for (const m of code.matchAll(status500)) {
+    const line = lineOf(code, m.index)
+    const lineStart = code.lastIndexOf('\n', m.index - 1) + 1
+    const prefix = code.slice(lineStart, m.index).trim()
+    if (prefix && !['return', 'await', 'return await'].includes(prefix)) continue
+    const tail = code.slice(m.index + m[0].length, m.index + m[0].length + 300)
+    found.push({
+      file: rel,
+      line,
+      canonical: /^\s*(?:safeFail|fail)\s*\(/.test(tail),
+      source: (textLines[line - 1] || '').trim(),
+    })
+  }
 
-  return { found, failCalls, throws }
+  return {
+    found,
+    failCalls: [...code.matchAll(/\b(?:safeFail|fail)\s*\(/g)].length,
+    throws: [...code.matchAll(/\bthrow\b/g)].length,
+  }
 }
 
 function main() {
