@@ -1,5 +1,10 @@
 # edu-admin 教培工作台 · 系统架构设计 + 任务分解
 
+> ⚠️ **历史规划快照（2026-09），已过期，不作为现行规范。**
+> 本文所称"本期仅 Web、小程序不纳入"及"36 套回归"等状态均已被后续实现取代。
+> 现行架构、依赖方向、门禁与裁决请以 `docs/governance/ARCHITECTURE-MAP.md`、
+> `docs/governance/architecture-decisions/ADR-*.md` 与 `docs/governance/PROGRESS.md` 为准。
+
 > 架构师：高见远（Gao）｜面向对象：主理人（team-lead）+ 工程师
 > 工程路径：`/Users/huanghoodas/edu-admin/`（web-admin 前端 / backend 后端；小程序端独立私有仓库，本期不纳入）
 > 设计依据：基于**真实代码库实测**（非凭空设想）。关键结论先行——**本系统已实现度极高（36 页 / 23 个后端路由模块 / 36 套回归套件），本期 P0 绝大多数是「一致性收敛 + 回归锁定」，而非从零实现。**
@@ -256,7 +261,7 @@ T03,T09 ──► T12
 
 ---
 
-### 附：设计产物文件
-- `docs/system-design.md`（本文件）
+### 附：设计产物文件（历史位置，仅作溯源）
+- `docs/system-design.md`（本文件当时的路径；现已归档为 `docs/archive/SYSTEM-DESIGN-2026-09-PLAN.md`）
 - `docs/class-diagram.mermaid`（核心实体 ER/类图）
 - `docs/sequence-diagram.mermaid`（P0-LOOP 核心闭环时序图）

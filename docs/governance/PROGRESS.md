@@ -1,8 +1,8 @@
 # 架构治理进度
 
-> 工作分支：`refactor/entropy-reduction`（隔离 worktree：`/Users/huanghoodas/edu-admin-governance`）
+> 工作分支：`refactor/entropy-reduction` 已完成合并并清理（隔离 worktree 与本地分支均已移除）
 > 基线版本：`c767181`（main，2026-11-28）
-> 当前 HEAD：主仓治理分支 `bf04cc2`；小程序仓 `2da341e`
+> 最终交付：主仓 `0e20dfa`、小程序仓 `20f66d5`，均已合并 main 并推送 GitHub
 > 目标：系统性降熵、归一化、解耦、复杂度治理；每批独立 commit；持续形成完整闭环。
 
 ## 行为基线（已验证）
@@ -50,6 +50,7 @@
 - 循环依赖：前端 access→usePerm→store→request→router 环已切断，扫描确认无环
 - 收敛判定：G09/G10 主动放弃（业务差异/低收益），G16 明确延后（ADR-008）；容器侧巡检（A05 Docker 边界）待独立运维改造，其余高价值任务全部完成
 - 交付形态：改动均在隔离 worktree 的 `refactor/entropy-reduction` 分支，本轮按用户指令合并 main 并推送 GitHub
+- 收尾清理（2026-11-29）：删除零引用/失效脚本 `gen-report.mjs`、`_clean-testdata.js`；旧规划文档归档至 `docs/archive/SYSTEM-DESIGN-2026-09-PLAN.md` 并标注失效；移除两个仓已合并的治理 worktree 与本地分支。清理后后端 52/52、前端 5 套件 + build、小程序 5/5 门禁全部复验通过
 
 ## 交付原则（自检清单）
 
