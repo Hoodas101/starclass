@@ -24,11 +24,11 @@ const { role, has } = usePerm()
 
 const tabs = [
   { key: 'parents', label: '家长通讯录', comp: ParentsView, roles: ['admin'], perm: 'parents' },
-  { key: 'notifications', label: '通知中心', comp: NotificationsView, roles: ['admin'], perm: 'notice' },
+  { key: 'notifications', label: '通知中心', comp: NotificationsView, roles: ['admin'] },
   { key: 'feedback', label: '意见反馈', comp: FeedbackView, roles: ['admin'], perm: 'feedback' },
 ]
 // W1 修复：见 OperationsHub —— 角色命中 且 有权限 才显示标签页
-const visibleTabs = computed(() => tabs.filter((t) => t.roles.includes(role.value) && has(t.perm)))
+const visibleTabs = computed(() => tabs.filter((t) => t.roles.includes(role.value) && (!t.perm || has(t.perm))))
 const activeTab = ref('parents')
 
 const syncUrl = () => {

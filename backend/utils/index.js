@@ -228,6 +228,8 @@ function isCoachReq(req) {
 // 默认权限必须与前端「按角色可见」的标签页保持一致（web-admin 的 hubs/*.vue 的 roles 字段），
 // 否则会出现「标签页按角色可见、接口却因缺少权限键而 403」的自相矛盾。
 // coachstats（教练课时）此前遗漏：课时标签页对 coach 角色可见，但默认权限里没有该键。
+// notice 刻意不在此表：/api/notifications/create 为管理员专属，授予 coach/sales 只会
+// 让前端出现"点进去 403"的幽灵入口（A02），故两端均按 role==='admin' 放行。
 const DEFAULT_PERMS = {
   admin: ['*'],
   coach: ['students', 'schedule', 'checkin', 'leave', 'coachstats'],

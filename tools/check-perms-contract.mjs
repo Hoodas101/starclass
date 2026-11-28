@@ -108,16 +108,49 @@ if (usePerm.ok) {
 
 // 4. 小程序副本（可选）
 const mpIdx = process.argv.indexOf('--with-miniprogram')
+let mpRoot = null
+let mpPerms = null
 if (mpIdx >= 0) {
-  const mpRoot = process.argv[mpIdx + 1]
+  mpRoot = process.argv[mpIdx + 1]
   if (!mpRoot) { console.error('--with-miniprogram 需要路径参数'); process.exit(1) }
   const mpFile = path.resolve(mpRoot, 'miniprogram/app.js')
   const mp = read(mpFile)
   if (!mp.ok) { console.error(mp.err); process.exit(1) }
-  const mpPerms = extractPerms(mp.src, 'const defaults =')
+  mpPerms = extractPerms(mp.src, 'const defaults =')
   report('小程序 app.js 与后端权威一致',
     !!mpPerms && setKey(comparable(mpPerms)) === setKey(comparable(authority)),
     mpPerms ? setKey(comparable(mpPerms)) : '解析失败')
+}
+
+// 5. notice 幽灵键（A02）
+// 后端 /api/notifications/create 仅管理员可调用（messages.js 的 isAdminReq），
+// 因此把 notice 当可授予权限只会制造「入口可见、点击 403」的幽灵功能。
+// 本门禁钉死三端一致性：默认表不授予、员工勾选不展示、页面入口按角色判定。
+const ghostInAuthority = ['coach', 'sales'].some((r) => (authority[r] || []).includes('notice'))
+const ghostInWeb = webPerms && ['coach', 'sales'].some((r) => (webPerms[r] || []).includes('notice'))
+const ghostInMini = mpPerms && ['coach', 'sales'].some((r) => (mpPerms[r] || []).includes('notice'))
+report('notice 未进入任何非管理员默认权限表', !ghostInAuthority && !ghostInWeb && !ghostInMini,
+  `authority=${ghostInAuthority} web=${!!ghostInWeb} mini=${!!ghostInMini}`)
+
+const staff = read('web-admin/src/views/staff/index.vue')
+report('Web 员工权限勾选不展示 notice',
+  staff.ok && !/\{\s*key:\s*'notice'/.test(staff.src) && !/^\s*notice:/m.test(staff.src),
+  staff.ok ? '' : staff.err)
+const parentsHub = read('web-admin/src/views/hubs/ParentsHub.vue')
+report('Web 通知页签不做 notice 权限判定',
+  parentsHub.ok && !/perm:\s*'notice'/.test(parentsHub.src),
+  parentsHub.ok ? '' : parentsHub.err)
+
+if (mpIdx >= 0) {
+  const workbench = read(path.join(mpRoot, 'miniprogram/utils/workbench.js'))
+  const teachers = read(path.join(mpRoot, 'miniprogram/pages/admin-teachers/admin-teachers.js'))
+  const manage = read(path.join(mpRoot, 'miniprogram/pages/notification-manage/notification-manage.js'))
+  report('小程序不以 has/hasPerm(notice) 作为发布通知入口条件',
+    workbench.ok && teachers.ok && manage.ok
+      && !/has(?:Perm)?\(\s*'notice'\s*\)/.test(workbench.src)
+      && !/has(?:Perm)?\(\s*'notice'\s*\)/.test(manage.src)
+      && !/\{\s*key:\s*'notice'/.test(teachers.src),
+    '发布通知为管理员专属，须按 role === admin 判定')
 }
 
 console.log(fail ? `\n权限契约校验失败：${fail} 处漂移` : '\n权限契约校验通过')
