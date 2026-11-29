@@ -5,7 +5,7 @@
 
 // D3 时区确定性：强制进程级时区为 Asia/Shanghai，无论裸机/容器/云函数，
 // Date 行为一致，消除「跨日统计错乱」。Docker 已通过环境变量设过，这里再兜底一次，
-// 使非容器部署（裸机 node server.js）同样确定。展示层统一走 utils/timezone.js。
+// 使非容器部署（裸机 node server.js）同样确定。
 process.env.TZ = 'Asia/Shanghai';
 
 const express = require('express');

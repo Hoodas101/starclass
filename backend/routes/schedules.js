@@ -12,7 +12,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-const { generateId, success, fail, safeFail, getOpenId, getActor, recordAudit, now, formatDate, getWeekDayDate, parsePagination, isAdminReq, isCoachReq, isStaffReq, canViewStudentData } = require('../utils');
+const { generateId, success, fail, safeFail, getOpenId, getActor, recordAudit, now, formatDate, parsePagination, isAdminReq, isCoachReq, isStaffReq, canViewStudentData } = require('../utils');
 const { requireStaffPerm } = require('../middleware/authz');
 // 已删除 / 已归档学员的排除条件（排期涉及学员的收集与 growth 预警共用同一判据）
 const { ACTIVE_STUDENT_SQL } = require('../utils/student-state');

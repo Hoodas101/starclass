@@ -437,20 +437,6 @@ function calcCardExpiresAt(activatedAt, validDays, billingMode) {
 }
 
 /**
- * 获取本周某天的日期（0=周日，1=周一...6=周六）
- * @param {number} weekDay - 星期几
- * @returns {string} YYYY-MM-DD
- */
-function getWeekDayDate(weekDay) {
-  const today = new Date();
-  const currentDay = today.getDay(); // 0=周日
-  const diff = weekDay - currentDay;
-  const target = new Date(today);
-  target.setDate(today.getDate() + diff);
-  return formatDate(target.getTime());
-}
-
-/**
  * 分页参数解析
  * @param {object} query - 请求 query
  * @returns {{page: number, pageSize: number, offset: number}}
@@ -535,7 +521,6 @@ module.exports = {
   formatDate,
   normalizeDateInput,
   calcCardExpiresAt,
-  getWeekDayDate,
   parsePagination,
   attendanceRate,
 };

@@ -37,5 +37,3 @@ export const makeView = (name, snapshot = {}) => ({
   order: Array.isArray(snapshot.order) ? snapshot.order : [],
   widths: snapshot.widths || {},
 })
-
-export const isSystemView = isSystem
