@@ -85,14 +85,38 @@ function rec(name, ok, detail) {
   if (!ok) failed++;
 }
 
-const monthlyPrev = call('/monthly', { startDate: `${prev.year}-01-01`, endDate: `${prev.year}-12-31` });
-const monthlyCur = call('/monthly', { startDate: `${cur.year}-01-01`, endDate: `${cur.year}-12-31` });
+// GT-06：/monthly 的契约是「仅 year」，不是 startDate/endDate。
+// 旧断言传的是 startDate/endDate，夹具按当前月构造使其在 11 月偶然通过：
+// 实现其实忽略了这些参数，跨年时会读错月份而测试仍绿。这里改为显式传 year。
+const monthlyPrev = call('/monthly', { year: prev.year });
+const monthlyCur = call('/monthly', { year: cur.year });
 const prevRow = monthlyPrev.months[prev.month - 1];
 const curRow = monthlyCur.months[cur.month - 1];
 rec(`U5 收入归属支付月（${ym(prevDate)} = 1000）`, prevRow && prevRow.revenue === 1000, JSON.stringify(prevRow));
 rec(`U5 退款归属退款月（${ym(curDate)} = 400）`, curRow && curRow.refunded === 400, JSON.stringify(curRow));
 rec('U5 上月不背本月退款（prev.refunded = 0）', prevRow && prevRow.refunded === 0, JSON.stringify(prevRow));
 rec('U5 本月不重复计收入（cur.revenue = 0）', curRow && curRow.revenue === 0, JSON.stringify(curRow));
+
+// GT-06 负面断言 1：非法 year 必须被拒绝，不能静默回退今年。
+{
+  const res = mockRes();
+  getHandler(financeRouter, 'get', '/monthly')(mockReq({ year: 'abc' }), res);
+  rec('GT-06 /monthly 非法 year 返回业务错误（不静默回退今年）',
+    !!(res.body && typeof res.body.code === 'number' && res.body.code !== 0), JSON.stringify(res.body));
+}
+// GT-06 负面断言 2：startDate/endDate 当前不属于 /monthly 契约。
+// 传一个完全无关的年份区间，结果必须与只传 year 完全一致 —— 明确暴露「参数被忽略」，
+// 避免回归测试假装覆盖了区间查询；若将来真的支持区间，此断言会变红并要求先更新契约文档。
+{
+  const withIgnored = call('/monthly', {
+    year: cur.year,
+    startDate: '2000-01-01',
+    endDate: '2000-12-31',
+  });
+  rec('GT-06 /monthly 忽略 startDate/endDate（契约仅 year，测试不再假阳性）',
+    JSON.stringify(withIgnored) === JSON.stringify(monthlyCur),
+    `ignored=${JSON.stringify(withIgnored.months && withIgnored.months.find((x) => x.month === pad(cur.month + 1)))}`);
+}
 
 const summaryPrev = call('/summary', { startDate: prev.startDate, endDate: prev.endDate });
 const summaryCur = call('/summary', { startDate: cur.startDate, endDate: cur.endDate });
@@ -102,5 +126,5 @@ rec('U13/U14 本月无结转（0）', summaryCur.recognizedRevenue === 0, String
 rec('U15 合同负债为全期时点存量（600-300=300）', summaryCur.contractLiability === 300, String(summaryCur.contractLiability));
 rec('U15 负债不随区间漂移（上月查询同为 300）', summaryPrev.contractLiability === 300, String(summaryPrev.contractLiability));
 
-console.log(`\n会计口径裁决回归：${failed ? failed + ' FAIL' : '8/8 PASS'}`);
+console.log(`\n会计口径裁决回归：${failed ? failed + ' FAIL' : '10/10 PASS'}`);
 process.exit(failed ? 1 : 0);
