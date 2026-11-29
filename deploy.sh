@@ -83,33 +83,9 @@ fi
 # 运维确认存量异常已处理后，可用 DATA_CHECK=strict bash deploy.sh 把异常升级为阻断。
 # 位置刻意早于 dist 快照与健康检查：此时旧服务仍在跑、旧产物未被清空，
 # 任何非零退出都不会触发回滚逻辑，也不会把线上服务带下线。
-case "${DATA_CHECK:-warn}" in
-  warn|strict) ;;
-  *) echo -e "${YELLOW}✗ DATA_CHECK 只接受 warn 或 strict，收到：${DATA_CHECK}${NC}"; exit 1 ;;
-esac
-if [ -f tools/data-consistency-check.js ]; then
-  echo -e "\n${BOLD}━━━ [2.5/4] 数据一致性巡检（${DATA_CHECK:-warn}） ━━━${NC}"
-  CHECK_ARGS=""
-  if [ "${DATA_CHECK:-warn}" = "strict" ]; then CHECK_ARGS="--strict"; fi
-  # shellcheck disable=SC2086
-  if node tools/data-consistency-check.js $CHECK_ARGS; then
-    CHECK_CODE=0
-  else
-    CHECK_CODE=$?
-  fi
-  if [ "$CHECK_CODE" -eq 2 ]; then
-    echo -e "${YELLOW}✗ 数据库不存在或不可读（DB_PATH=${DB_PATH:-backend/db/data.db}），终止部署${NC}"
-    exit "$CHECK_CODE"
-  fi
-  if [ "$CHECK_CODE" -eq 1 ] && [ "${DATA_CHECK:-warn}" != "strict" ]; then
-    echo -e "${YELLOW}⚠ 巡检发现异常，但 DATA_CHECK=warn：继续部署；请用 DATA_CHECK=strict 复核${NC}"
-  elif [ "$CHECK_CODE" -ne 0 ]; then
-    echo -e "${YELLOW}✗ 巡检未通过（exit=${CHECK_CODE}），终止部署；旧服务与旧产物均未被改动${NC}"
-    exit "$CHECK_CODE"
-  fi
-else
-  echo -e "${YELLOW}⚠ 未找到 tools/data-consistency-check.js，跳过巡检（请检查部署包完整性）${NC}"
-fi
+# 闸门实现已抽到 tools/deploy-data-gate.sh（GT-07）：deploy.sh 与判别性测试
+# 调用同一份脚本，避免「静态文本匹配通过 ≠ 运行时真的执行」。
+bash tools/deploy-data-gate.sh
 
 # ─── 3. 构建管理端 ───
 # 失败回滚：vite build 会先清空 outDir，若构建或后续启动失败，旧 dist 已被抹掉，

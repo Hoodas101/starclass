@@ -150,6 +150,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # GT-07：本 job 新增的部署闸门自测会真实运行 db/init.js / data-consistency-check.js，
+      # 依赖 better-sqlite3；过去此 job 只用 Node 自带解析器，不能省略依赖安装。
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 安装后端依赖（巡检闸门需要 better-sqlite3）
+        working-directory: backend
+        run: npm ci
+
       - name: 禁止在路由中重复实现鉴权判定
         # isAdminReq / isStaffReq / isCoachReq / canViewStudentData 必须从 backend/utils 统一引入。
         # 历史上 isAdminReq 被复制了 6 份，其中一份语义已分叉（用 req.openid 自实现），
@@ -180,11 +190,18 @@ jobs:
       - name: 配置契约（.env.example ↔ 代码默认值）
         run: node tools/check-env-contract.mjs
 
-      - name: 默认权限表跨端契约（后端权威 ↔ Web）
-        # 后端 DEFAULT_PERMS 是鉴权权威；Web usePerm.js 为其副本。
-        # 小程序副本在独立仓，主仓无法读取；可在小程序仓单独运行：
-        #   node tools/check-perms-contract.mjs --with-miniprogram <小程序仓路径>
-        run: node tools/check-perms-contract.mjs
+      - name: 检出小程序仓（跨端权限契约）
+        # 小程序在独立仓；同一 owner 的公开仓可直接检出到子目录，
+        # 让主仓 CI 真正校验「后端 ↔ Web ↔ 小程序」三份权限表，而不是只跑两份。
+        uses: actions/checkout@v4
+        with:
+          repository: Hoodas101/edu-admin-miniprogram
+          ref: main
+          path: edu-admin-miniprogram
+
+      - name: 默认权限表跨端契约（后端权威 ↔ Web ↔ 小程序）
+        # 后端 DEFAULT_PERMS 是鉴权权威；Web / 小程序均为副本，任一端漂移即 exit 1。
+        run: node tools/check-perms-contract.mjs --with-miniprogram edu-admin-miniprogram
 
       - name: 失败响应体契约（所有状态码必须委托 fail/safeFail）
         # G18 + A03：503 处 res.status(N).json 中 498 处走权威 fail/safeFail；
