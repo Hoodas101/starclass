@@ -98,6 +98,13 @@ do_stop() {
 
 do_start() {
   if health_ok; then
+    # GT-08：部署场景必须先确认旧进程真的退出。若健康探测仍通，说明 stop 未完成；
+    # 此时返回 0 会让调用方打印「部署完成」却仍跑旧代码。普通 start/ensure 不改变
+    # 原有幂等行为，只有显式置 SERVICE_REQUIRE_FRESH_START=1 才拒绝复用。
+    if [ "${SERVICE_REQUIRE_FRESH_START:-0}" = "1" ]; then
+      echo "拒绝启动：旧服务仍在响应健康检查（${HEALTH}），可能仍在运行旧代码" >&2
+      return 1
+    fi
     echo "服务已在运行：${HEALTH}"
     return 0
   fi

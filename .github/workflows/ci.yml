@@ -216,6 +216,10 @@ jobs:
         # 自测用隔离库验证 0/1/2 三种退出码，并检查巡检早于 dist 快照与停服。
         run: node tools/data-consistency-gate-test.mjs
 
+      - name: 部署停服确认门禁（GT-08）
+        # 运行时模拟旧进程仍健康：部署模式必须拒绝复用，默认 start 仍幂等。
+        run: node tools/service-stop-gate-test.mjs
+
       - name: 禁止在路由 / 服务入口散落 DDL
         # 建表 / 改表 / 建索引必须走 backend/migrations/。散落在路由里的
         # `CREATE TABLE IF NOT EXISTS` 对「表已存在但结构较旧」的库是静默空操作，

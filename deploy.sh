@@ -126,6 +126,12 @@ for _ in $(seq 1 15); do
   if ! curl -sf -m 2 "http://localhost:${PORT}/api/health" >/dev/null 2>&1; then break; fi
   sleep 1
 done
+# GT-08：循环结束必须断言旧进程真的退出。此前 15 次全通也会继续启动，
+# service.sh 见健康仍通直接返回 0，部署打印成功却仍跑旧代码。
+if curl -sf -m 2 "http://localhost:${PORT}/api/health" >/dev/null 2>&1; then
+  echo -e "${YELLOW}✗ 旧服务在 15 秒后仍响应健康检查，终止部署以避免上线旧代码${NC}"
+  exit 1
+fi
 # NODE_ENV=production：一键部署即生产模式（家长免密登录默认关闭、CORS 按 CORS_ORIGINS 白名单）。
 # 开发调试请用 start-all.sh（不设 NODE_ENV），或在 .env 中显式 export PARENT_PHONE_LOGIN=true。
 #
@@ -142,7 +148,8 @@ export NODE_ENV=production
 # 启动与健康检查统一交给 tools/service.sh：
 # Windows 用原生独立进程（不再被 Git Bash 会话回收），并做延迟二次确认，
 # 避免「进程随即退出但首次健康检查已通过」的假阳性。
-if ! bash tools/service.sh start; then
+# 显式要求「本次必须是新起的进程」；若启动前健康探测又变通，service.sh 返回 1 而非复用旧进程。
+if ! SERVICE_REQUIRE_FRESH_START=1 bash tools/service.sh start; then
   echo -e "\n${YELLOW}✗ 部署失败：${NC}服务启动或健康检查未通过（http://localhost:${PORT}/api/health）"
   echo -e "${YELLOW}  请查看日志：tail -50 backend.log 与 backend.err.log${NC}"
   echo -e "${YELLOW}  前端产物已自动回滚；若为数据库迁移失败，可用项目根 backups/ 中的部署前快照（或 backend/db/backups/ 每日备份）回滚。${NC}"
