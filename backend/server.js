@@ -15,6 +15,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const { verifyToken, fail } = require('./utils');
+const { logAuthFailOpen } = require('./utils/auth-alert');
 const { isForcePasswordChange } = require('./utils/security');
 const { generateClassReminders, generateLowClassReminders, generateRenewalReminders } = require('./utils/reminders');
 const { expireOverdueCards } = require('./utils/card-lifecycle');
@@ -202,8 +203,9 @@ app.use((req, res, next) => {
           return res.status(401).json(fail('登录状态已失效，请重新登录', 401));
         }
       } catch (e) {
-        // 吊销校验因 DB 异常未能执行（fail-open）：记录告警，便于监控异常窗口
-        console.warn('[auth token_version] 吊销校验因 DB 异常跳过（fail-open）:', e.message);
+        // 吊销校验因 DB 异常未能执行（fail-open）：输出结构化告警，便于监控异常窗口。
+        // 不改变放行语义——这是已批准的可用性优先决策，风险必须被观测而非静默吞掉。
+        logAuthFailOpen({ openid: payload.openid, path: p, error: e });
       }
       req.openid = payload.openid;
       req.userRole = payload.role;
