@@ -1195,8 +1195,9 @@ router.post('/refund', (req, res) => {
         const carrierNo = `ORDS${Date.now()}${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
         db.prepare(`
           INSERT INTO orders (id, order_no, student_id, student_name, order_type, items,
-            total_amount, discount_amount, payable_amount, refunded_amount, status, paid_at, created_at, updated_at)
-          VALUES (?, ?, ?, ?, 'refund_standalone', ?, 0, 0, 0, ?, 'refunded', ?, ?, ?)
+            total_amount, discount_amount, payable_amount, refunded_amount, status, paid_at,
+            last_refunded_at, created_at, updated_at)
+          VALUES (?, ?, ?, ?, 'refund_standalone', ?, 0, 0, 0, ?, 'refunded', ?, ?, ?, ?)
         `).run(carrierId, carrierNo, studentId, card.student_name,
           // items 结构与 orders.js 正常订单保持一致（itemType/itemName/quantity/unitPrice/totalPrice）；
           // 金额相关字段一律填 0 —— 这笔钱记在 refunded_amount 上，若这里也记价格会被重复计算。
@@ -1212,7 +1213,11 @@ router.post('/refund', (req, res) => {
             reason,
             standalone: true,
           }]),
-          refundAmount, currentTime, currentTime, currentTime);
+          // paid_at / last_refunded_at / created_at / updated_at 全部取退款发生时刻。
+          // 财务按 COALESCE(NULLIF(last_refunded_at,0), updated_at) 归集退款月份：
+          // 载体订单漏写 last_refunded_at 时，后续任何编辑刷新 updated_at 都会把
+          // 这笔退款从原月搬走，summary / monthly / by-product / by-sales 互相矛盾。
+          refundAmount, currentTime, currentTime, currentTime, currentTime);
       }
 
       // 创建退款订单

@@ -307,6 +307,29 @@ const ins = (sql, ...a) => db.prepare(sql).run(...a);
     JSON.stringify(unnamed));
 }
 
+// G. GT-01 载体订单退款月份契约（静态守卫）
+// 该分支当前被「无已支付订单 ⇒ 退款额归零」的安全护栏保护，正常 API 路径不可达；
+// 但它是一枚定时炸弹：一旦护栏被放宽，漏写 last_refunded_at 就会让退款月份随
+// updated_at 漂移。这里直接钉死 SQL 契约，移除修复即变红。
+{
+  const src = fs.readFileSync(require('path').join(__dirname, '../routes/membership.js'), 'utf8');
+  const carrier = src.match(/INSERT INTO orders \(([\s\S]*?)\)\s*VALUES \(([\s\S]*?)\)\s*`\)\.run\(carrierId/);
+  expect(!!carrier, 'G 找到 refund_standalone 载体订单 INSERT', !!carrier);
+  if (carrier) {
+    expect(/last_refunded_at/.test(carrier[1]),
+      'G 载体订单 INSERT 写入 last_refunded_at（退款归属月唯一口径）', carrier[1].replace(/\s+/g, ' ').trim());
+    expect((carrier[2].match(/\?/g) || []).length === 10,
+      'G 载体订单占位符与列数一致（10 个参数）', carrier[2].replace(/\s+/g, ' ').trim());
+    const runArgs = src.slice(src.indexOf(').run(carrierId'), src.indexOf(').run(carrierId') + 1200);
+    expect((runArgs.match(/currentTime/g) || []).length >= 4,
+      'G paid_at / last_refunded_at / created_at / updated_at 均传退款发生时刻',
+      (runArgs.match(/currentTime/g) || []).join(','));
+  }
+  const financeSrc = fs.readFileSync(require('path').join(__dirname, '../routes/finance.js'), 'utf8');
+  expect(/COALESCE\(NULLIF\(last_refunded_at,\s*0\),\s*updated_at\)/.test(financeSrc),
+    'G 财务退款归集仍以 last_refunded_at 优先', 'REFUND_TS_SQL');
+}
+
 // ---------- 输出 ----------
 console.log(results.join('\n'));
 if (failures) {
