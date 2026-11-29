@@ -32,6 +32,7 @@
         @remove="growthRemoveView"
       />
       <ColumnSettingsDialog
+        v-if="growthCanPersist"
         title="增长字段设置"
         :columns="growthDefs"
         v-model:settings="growthSettings"
@@ -1361,6 +1362,7 @@ const {
   viewList: growthViews, activeViewId: growthActiveView,
   applyView: growthApplyView, createView: growthCreateView, renameView: growthRenameView,
   removeView: growthRemoveView, load: growthLoadKit, onSettingsSave: growthOnSettingsSave,
+  canPersist: growthCanPersist,
 } = useTableKit({
   settingsKey: 'growth_columns',
   defs: () => growthDefs.value,

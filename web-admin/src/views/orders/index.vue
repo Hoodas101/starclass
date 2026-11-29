@@ -23,6 +23,7 @@
         />
         <!-- 字段设置：此前弹窗被移除且无任何入口，销售表的列显隐/顺序完全无法调整（死功能） -->
         <ColumnSettingsDialog
+          v-if="canSaveColumns"
           title="销售字段设置"
           :columns="orderColumnDefs"
           v-model:settings="columnSettings"
@@ -518,6 +519,9 @@ const userStore = useUserStore()
 const t = settingsStore.t
 // 退款、取消订单等写操作后端均为 isAdminReq，按钮需按角色显隐
 const isAdmin = computed(() => userStore.userRole === 'admin')
+// GT-03：列配置 GET 对全体员工开放，但 PUT /settings 仅管理员可写。
+// 非管理员不展示保存入口，也不发起注定 403 的写请求。
+const canSaveColumns = computed(() => isAdmin.value)
 
 const route = useRoute()
 const router = useRouter()
@@ -708,6 +712,7 @@ const onSortColumn = (key, { additive } = {}) => {
 // 保存字段设置：`orders_columns` 是「一个键 = 一整个对象」的覆盖语义，前端持有的只是
 // 打开页面那一刻的快照，直接写回会抹掉期间其他写入。改为「先重读服务端 → 按本页管理的键合并 → 写回」。
 const persistColumns = async (next) => {
+  if (!canSaveColumns.value) return
   let remote = {}
   try {
     const cur = await getSettings()

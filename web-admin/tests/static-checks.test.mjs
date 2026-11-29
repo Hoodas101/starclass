@@ -282,5 +282,34 @@ console.log('\n[9] 第六轮修复防复发守卫')
     '导入源回退到 utils/access 会让菜单过滤重新走非响应式路径')
 }
 
+// ===== [11] GT-03：列配置读取对全员开放，保存入口必须仅管理员可见/可达 =====
+console.log('\n[11] 表格配置写入权限')
+{
+  const tableKit = read(path.join(SRC, 'composables/useTableKit.js'))
+  rec('★ useTableKit 持久化前按角色拦截非管理员',
+    tableKit.includes("const { role } = usePerm()")
+      && tableKit.includes("canPersist = computed(() => role.value === 'admin')")
+      && tableKit.includes('if (!canPersist.value) return'),
+    '非管理员仍会发起注定 403 的 PUT /settings')
+
+  for (const f of files) {
+    const src = read(f)
+    if (!src.includes('<ColumnSettingsDialog')) continue
+    const tag = src.match(/<ColumnSettingsDialog[\s\S]*?>/)
+    rec(`${rel(f)} 字段设置弹窗按管理员权限显隐`,
+      !!tag && /v-if="(canPersist|canSaveColumns|growthCanPersist)"/.test(tag[0]),
+      tag ? tag[0].slice(0, 120) : '未找到标签')
+  }
+
+  for (const [f, guard] of [
+    ['views/orders/index.vue', 'if (!canSaveColumns.value) return'],
+    ['views/students/index.vue', 'if (!canSaveColumns.value) return'],
+  ]) {
+    const src = read(path.join(SRC, f))
+    rec(`${rel(path.join(SRC, f))} persistColumns 内含非管理员守卫`,
+      src.includes(guard), guard)
+  }
+}
+
 console.log(`\n结果汇总：PASS ${pass}  FAIL ${fail}`)
 process.exit(fail > 0 ? 1 : 0)

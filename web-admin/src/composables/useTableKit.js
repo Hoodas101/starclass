@@ -10,6 +10,7 @@
  */
 import { computed, ref } from 'vue'
 import { getSettings, saveSettings } from '@/api/modules'
+import { usePerm } from '@/composables/usePerm'
 import { sortRows, toggleSort, sortStateOf, sortPriorityOf } from '@/utils/tableSort'
 import { computeAutoWidths, resolveColumnWidths, headerExtra } from '@/utils/tableWidth'
 import { allViews, makeView, userViews, VIEW_ALL, VIEW_FILTERED } from '@/utils/tableView'
@@ -60,8 +61,14 @@ export const useTableKit = ({ settingsKey, defs, rows, textOf, getValue, default
   const sortState = (key) => sortStateOf(sorts.value, key)
   const sortPriority = (key) => sortPriorityOf(sorts.value, key)
 
+  // GT-03：后端 GET /settings 向教练/销售开放列配置读取，但 PUT 仅管理员可写。
+  // 非管理员的排序/列宽调整只在本页会话内生效，绝不发起注定 403 的保存请求。
+  const { role } = usePerm()
+  const canPersist = computed(() => role.value === 'admin')
+
   let persistTimer = null
   const persist = () => {
+    if (!canPersist.value) return
     clearTimeout(persistTimer)
     persistTimer = setTimeout(async () => {
       const payload = {
@@ -186,7 +193,7 @@ export const useTableKit = ({ settingsKey, defs, rows, textOf, getValue, default
     sorts, sortState, sortPriority, onSort,
     customWidths, autoColumnWidth, onResize, resetWidths, onWidthsChange, onAutoWidthChange,
     views, viewList, activeViewId, applyView, createView, renameView, removeView,
-    load, persist, onSettingsSave,
+    load, persist, onSettingsSave, canPersist,
   }
 }
 

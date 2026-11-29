@@ -12,6 +12,7 @@
       <div class="toolbar-right">
         <el-button :icon="Refresh" @click="loadData">刷新</el-button>
         <ColumnSettingsDialog
+          v-if="canPersist"
           title="试听字段设置"
           :columns="TRIAL_COLUMNS"
           v-model:settings="trialSettings"
@@ -324,6 +325,7 @@ const {
   settings: trialSettings, visibleDefs, colWidths, sortedRows, sortState, sortPriority, onSort, onResize,
   customWidths, autoColumnWidth, onWidthsChange, onAutoWidthChange, resetWidths,
   viewList, activeViewId, applyView, createView, renameView, removeView, load: loadTableKit, onSettingsSave,
+  canPersist,
 } = useTableKit({
   settingsKey: 'trial_columns',
   defs: () => TRIAL_COLUMNS,

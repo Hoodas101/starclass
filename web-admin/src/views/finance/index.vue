@@ -73,6 +73,7 @@
         @remove="removeView"
       />
       <ColumnSettingsDialog
+        v-if="canPersist"
         title="报表字段设置"
         :columns="financeDefs"
         v-model:settings="financeSettings"
@@ -261,6 +262,7 @@ const {
   sortedRows: financeSorted, sortState, sortPriority, onSort, onResize,
   customWidths, autoColumnWidth, onWidthsChange, onAutoWidthChange, resetWidths,
   viewList, activeViewId, applyView, createView, renameView, removeView, load: loadTableKit, onSettingsSave,
+  canPersist,
 } = useTableKit({
   settingsKey: 'finance_columns',
   defs: () => financeDefs.value,

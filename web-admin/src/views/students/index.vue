@@ -29,7 +29,7 @@
           <el-button :icon="ArrowDown" circle plain aria-label="更多操作（字段设置 / 导出 / 导入）" />
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item @click="colDialogRef?.open()">
+              <el-dropdown-item v-if="canSaveColumns" @click="colDialogRef?.open()">
                 <el-icon><Setting /></el-icon>字段设置
               </el-dropdown-item>
               <el-dropdown-item @click="exportDialogRef?.open()">
@@ -626,6 +626,7 @@
 
     <!-- 字段设置（双栏拖拽管理器） -->
     <ColumnSettingsDialog
+      v-if="canSaveColumns"
       ref="colDialogRef"
       title="成员字段设置"
       :columns="studentColumnDefs"
@@ -695,6 +696,8 @@ const t = settingsStore.t
 //   comments.js:31/70 点评读写      admin / coach（isCoachReq）
 const { role: userRole, has: permHas } = usePerm()
 const isAdmin = computed(() => userRole.value === 'admin')
+// GT-03：GET /settings 对教练/销售开放列配置读取，PUT 仅管理员可写。
+const canSaveColumns = computed(() => isAdmin.value)
 const canCreateStudent = computed(() => isAdmin.value || permHas('sales'))
 const canImportStudent = computed(() => isAdmin.value)
 const canEditStudent = computed(() => isAdmin.value)
@@ -916,6 +919,7 @@ const sortValueOf = (key, row) => {
 //（实测：外部写入两个视图后，本页保存一次字段设置，两个视图随即消失，用户毫无察觉）。
 // 改为「先重读服务端 → 按本页管理的键合并 → 写回」。
 const persistColumns = async (next) => {
+  if (!canSaveColumns.value) return
   let remote = {}
   try {
     const cur = await getSettings()
