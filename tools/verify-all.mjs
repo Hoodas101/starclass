@@ -5,29 +5,26 @@
  * 前置：后端运行在 http://localhost:3001（./start-all.sh 或 backend/node server.js）
  *
  * ⚠ 本脚本会向目标数据库写入测试数据，并在收尾阶段物理删除测试残留。
- *   生产环境（NODE_ENV=production）下默认拒绝执行，需显式确认：
- *     VERIFY_DB_CONFIRM=1 npm run verify
+ *   任何执行都必须显式确认；生产/默认库还需二次确认：
+ *     DB_PATH=/tmp/verify.db VERIFY_DB_CONFIRM=1 npm run verify
+ *     VERIFY_DB_CONFIRM=1 VERIFY_DB_ALLOW_PRODUCTION=1 npm run verify
  */
 import { execFileSync } from 'child_process';
+import { enforceVerifyGate } from './verify-db-gate.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 
 // ── 安全闸门 ──────────────────────────────────────────────────────────
-// 本脚本是「写入 + 删除」型测试夹具，不能在生产库上静默运行。
-// 判据与 P0-1（自助支付）、data-hygiene 保持一致：NODE_ENV=production 即视为生产环境。
-const CONFIRMED = process.env.VERIFY_DB_CONFIRM === '1';
-if (process.env.NODE_ENV === 'production' && !CONFIRMED) {
-  console.error('[Verify] 已拒绝执行：当前为生产环境（NODE_ENV=production）。');
-  console.error('[Verify] 本脚本会写入测试数据并删除测试残留，在生产库上运行可能损坏真实业务数据。');
-  console.error('[Verify] 如确认目标库可被测试写入，请显式确认：');
-  console.error('[Verify]   VERIFY_DB_CONFIRM=1 npm run verify');
-  process.exit(2);
-}
+// 旧实现只认 NODE_ENV=production；未设该变量但 DB_PATH 指向生产库时仍会静默写入
+// 并执行 data-hygiene --apply。现在恒要求确认，并按库路径分级放行。
+const GATE = enforceVerifyGate(process.env, root);
+if (GATE.blocked) process.exit(2);
+const CONFIRMED = GATE.confirmed;
 
 // 数据卫生步骤必须显式 --apply 才会真正清理（其默认是 dry-run）；
-// 已确认的生产环境同时透传 --allow-production，避免被 data-hygiene 的护栏拦下。
+// 对生产/默认库二次确认后透传 --allow-production，避免子脚本护栏拦下已授权操作。
 const HYGIENE_ARGS = ['tools/data-hygiene.mjs', '--apply'];
-if (CONFIRMED) HYGIENE_ARGS.push('--allow-production');
+if (GATE.pathConfirmed) HYGIENE_ARGS.push('--allow-production');
 
 const run = (cmd, args, cwd = root, extraEnv = {}) => {
   const t0 = Date.now();
