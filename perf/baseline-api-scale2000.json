@@ -1,0 +1,109 @@
+{
+  "generatedAt": "2026-12-05T16:20:54.399Z",
+  "node": "v22.22.2",
+  "port": "3217",
+  "iterations": 20,
+  "warmup": 5,
+  "syntheticStudents": 2000,
+  "syntheticOrders": 8000,
+  "dbPath": "/var/folders/qx/7_rb24055kbgkqfjhrtxfz080000gn/T/starclass-bench/data.db",
+  "results": [
+    {
+      "name": "health",
+      "path": "/api/health",
+      "status": 200,
+      "bytes": 85,
+      "iterations": 20,
+      "minMs": 0.36,
+      "p50Ms": 0.53,
+      "p95Ms": 4.83,
+      "maxMs": 16.88,
+      "meanMs": 1.8
+    },
+    {
+      "name": "students",
+      "path": "/api/students?page=1&pageSize=20",
+      "status": 200,
+      "bytes": 11317,
+      "iterations": 20,
+      "minMs": 29.4,
+      "p50Ms": 30.34,
+      "p95Ms": 31.44,
+      "maxMs": 31.68,
+      "meanMs": 30.45
+    },
+    {
+      "name": "orders",
+      "path": "/api/orders?page=1&pageSize=20",
+      "status": 200,
+      "bytes": 9759,
+      "iterations": 20,
+      "minMs": 0.48,
+      "p50Ms": 0.55,
+      "p95Ms": 0.97,
+      "maxMs": 1.22,
+      "meanMs": 0.63
+    },
+    {
+      "name": "schedules",
+      "path": "/api/schedules?startDate=2026-12-01&endDate=2026-12-31&page=1&pageSize=20",
+      "status": 200,
+      "bytes": 7316,
+      "iterations": 20,
+      "minMs": 0.43,
+      "p50Ms": 0.47,
+      "p95Ms": 0.85,
+      "maxMs": 1,
+      "meanMs": 0.55
+    },
+    {
+      "name": "classes",
+      "path": "/api/classes?page=1&pageSize=20",
+      "status": 200,
+      "bytes": 77,
+      "iterations": 20,
+      "minMs": 0.34,
+      "p50Ms": 0.35,
+      "p95Ms": 0.41,
+      "maxMs": 0.5,
+      "meanMs": 0.36
+    },
+    {
+      "name": "dashboard",
+      "path": "/api/admin/dashboard",
+      "status": 200,
+      "bytes": 1541,
+      "iterations": 20,
+      "minMs": 17.34,
+      "p50Ms": 18.22,
+      "p95Ms": 19.17,
+      "maxMs": 19.37,
+      "meanMs": 18.22
+    },
+    {
+      "name": "finance-summary",
+      "path": "/api/finance/summary?startDate=2026-12-01&endDate=2026-12-31",
+      "status": 200,
+      "bytes": 872,
+      "iterations": 20,
+      "minMs": 4.15,
+      "p50Ms": 4.27,
+      "p95Ms": 4.72,
+      "maxMs": 4.83,
+      "meanMs": 4.36
+    },
+    {
+      "name": "settings",
+      "path": "/api/settings",
+      "status": 200,
+      "bytes": 238,
+      "iterations": 20,
+      "minMs": 0.23,
+      "p50Ms": 0.28,
+      "p95Ms": 0.5,
+      "maxMs": 1.9,
+      "meanMs": 0.37
+    }
+  ],
+  "note": "隔离种子库基线；仅用于相对比较，不代表生产数据规模。"
+}

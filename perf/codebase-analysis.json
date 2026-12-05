@@ -1,0 +1,563 @@
+{
+  "generatedAt": "2026-12-05T16:28:01.876Z",
+  "totalLoc": 73080,
+  "locByArea": {
+    "backend": 41060,
+    "web-admin/src": 26402,
+    "tools": 5618
+  },
+  "metrics": {
+    "routes": 224,
+    "dbCalls": 1801
+  },
+  "fileCount": 285,
+  "largestFiles": [
+    {
+      "file": "web-admin/src/views/students/index.vue",
+      "lines": 2390
+    },
+    {
+      "file": "web-admin/src/views/settings/index.vue",
+      "lines": 2261
+    },
+    {
+      "file": "backend/routes/admin.js",
+      "lines": 2248
+    },
+    {
+      "file": "web-admin/src/views/schedule/index.vue",
+      "lines": 2016
+    },
+    {
+      "file": "backend/routes/schedules.js",
+      "lines": 1934
+    },
+    {
+      "file": "web-admin/src/views/growth/index.vue",
+      "lines": 1813
+    },
+    {
+      "file": "web-admin/src/views/dashboard/index.vue",
+      "lines": 1683
+    },
+    {
+      "file": "web-admin/src/views/orders/index.vue",
+      "lines": 1559
+    },
+    {
+      "file": "backend/routes/students.js",
+      "lines": 1503
+    },
+    {
+      "file": "backend/routes/orders.js",
+      "lines": 1471
+    },
+    {
+      "file": "backend/routes/membership.js",
+      "lines": 1453
+    },
+    {
+      "file": "web-admin/src/layouts/MainLayout.vue",
+      "lines": 1098
+    },
+    {
+      "file": "backend/routes/checkin.js",
+      "lines": 1096
+    },
+    {
+      "file": "backend/db/seed.js",
+      "lines": 1095
+    },
+    {
+      "file": "backend/routes/growth.js",
+      "lines": 961
+    },
+    {
+      "file": "backend/routes/auth.js",
+      "lines": 938
+    },
+    {
+      "file": "web-admin/src/views/checkin/index.vue",
+      "lines": 847
+    },
+    {
+      "file": "web-admin/src/views/coach-stats/index.vue",
+      "lines": 799
+    },
+    {
+      "file": "backend/tests/full-system.test.js",
+      "lines": 773
+    },
+    {
+      "file": "web-admin/src/views/classes/index.vue",
+      "lines": 730
+    }
+  ],
+  "exportSurface": 29,
+  "exportScope": [
+    "backend/utils/index.js",
+    "web-admin/src/utils/format.js",
+    "web-admin/src/utils/tableView.js",
+    "web-admin/src/constants/perms.js"
+  ],
+  "unusedExportCandidates": [],
+  "internalOnlyExportCandidates": [
+    {
+      "name": "CARD_NO_EXPIRY_TS",
+      "source": "web-admin/src/utils/format.js",
+      "internalRefs": 2,
+      "externalRefs": 0
+    },
+    {
+      "name": "isCardNoExpiry",
+      "source": "web-admin/src/utils/format.js",
+      "internalRefs": 2,
+      "externalRefs": 0
+    },
+    {
+      "name": "SYSTEM_VIEWS",
+      "source": "web-admin/src/utils/tableView.js",
+      "internalRefs": 3,
+      "externalRefs": 0
+    }
+  ],
+  "duplicateFunctionNameCandidates": [
+    {
+      "name": "payload",
+      "files": [
+        "backend/routes/growth.js",
+        "backend/routes/membership.js",
+        "backend/routes/settings.js",
+        "backend/utils/dataio.js",
+        "backend/utils/index.js",
+        "backend/utils/worker.js",
+        "web-admin/src/composables/useTableKit.js",
+        "web-admin/src/router/index.js",
+        "web-admin/src/store/settings.js",
+        "web-admin/src/views/orders/index.vue",
+        "web-admin/src/views/products/index.vue",
+        "web-admin/src/views/schedule/index.vue",
+        "web-admin/src/views/students/index.vue",
+        "web-admin/src/views/trial/index.vue"
+      ]
+    },
+    {
+      "name": "settingsStore",
+      "files": [
+        "web-admin/src/layouts/MainLayout.vue",
+        "web-admin/src/main.js",
+        "web-admin/src/views/attendance-records/index.vue",
+        "web-admin/src/views/checkin/index.vue",
+        "web-admin/src/views/coach-stats/index.vue",
+        "web-admin/src/views/dashboard/index.vue",
+        "web-admin/src/views/login/index.vue",
+        "web-admin/src/views/orders/index.vue",
+        "web-admin/src/views/parents/index.vue",
+        "web-admin/src/views/profile/index.vue",
+        "web-admin/src/views/settings/index.vue",
+        "web-admin/src/views/staff/index.vue",
+        "web-admin/src/views/students/index.vue",
+        "web-admin/src/views/trial/index.vue"
+      ]
+    },
+    {
+      "name": "doExport",
+      "files": [
+        "web-admin/src/views/checkin/index.vue",
+        "web-admin/src/views/classes/index.vue",
+        "web-admin/src/views/coach-stats/index.vue",
+        "web-admin/src/views/feedback/index.vue",
+        "web-admin/src/views/finance/index.vue",
+        "web-admin/src/views/growth/index.vue",
+        "web-admin/src/views/leave/index.vue",
+        "web-admin/src/views/notifications/index.vue",
+        "web-admin/src/views/orders/index.vue",
+        "web-admin/src/views/parents/index.vue",
+        "web-admin/src/views/points/index.vue",
+        "web-admin/src/views/schedule/index.vue",
+        "web-admin/src/views/staff/index.vue",
+        "web-admin/src/views/students/index.vue"
+      ]
+    },
+    {
+      "name": "actor",
+      "files": [
+        "backend/routes/admin.js",
+        "backend/routes/auth.js",
+        "backend/routes/checkin.js",
+        "backend/routes/classes.js",
+        "backend/routes/growth.js",
+        "backend/routes/leave.js",
+        "backend/routes/membership.js",
+        "backend/routes/physical-tests.js",
+        "backend/routes/schedules.js",
+        "backend/routes/settings.js",
+        "backend/routes/students.js",
+        "backend/routes/trial.js",
+        "backend/utils/data-health.js"
+      ]
+    },
+    {
+      "name": "page",
+      "files": [
+        "backend/routes/admin.js",
+        "backend/routes/checkin.js",
+        "backend/routes/feedback.js",
+        "backend/routes/leave.js",
+        "backend/routes/makeup.js",
+        "backend/routes/membership.js",
+        "backend/routes/messages.js",
+        "backend/routes/trial.js",
+        "backend/utils/index.js",
+        "web-admin/src/views/attendance-records/index.vue",
+        "web-admin/src/views/notifications/index.vue",
+        "web-admin/src/views/points/index.vue",
+        "web-admin/src/views/trial/index.vue"
+      ]
+    },
+    {
+      "name": "student",
+      "files": [
+        "backend/routes/attendances.js",
+        "backend/routes/auth.js",
+        "backend/routes/checkin.js",
+        "backend/routes/classes.js",
+        "backend/routes/comments.js",
+        "backend/routes/growth.js",
+        "backend/routes/makeup.js",
+        "backend/routes/membership.js",
+        "backend/routes/orders.js",
+        "backend/routes/points.js",
+        "backend/routes/schedules.js",
+        "backend/routes/students.js",
+        "backend/routes/trial.js"
+      ]
+    },
+    {
+      "name": "exportDialogRef",
+      "files": [
+        "web-admin/src/views/checkin/index.vue",
+        "web-admin/src/views/classes/index.vue",
+        "web-admin/src/views/coach-stats/index.vue",
+        "web-admin/src/views/feedback/index.vue",
+        "web-admin/src/views/growth/index.vue",
+        "web-admin/src/views/leave/index.vue",
+        "web-admin/src/views/notifications/index.vue",
+        "web-admin/src/views/orders/index.vue",
+        "web-admin/src/views/parents/index.vue",
+        "web-admin/src/views/points/index.vue",
+        "web-admin/src/views/schedule/index.vue",
+        "web-admin/src/views/staff/index.vue",
+        "web-admin/src/views/students/index.vue"
+      ]
+    },
+    {
+      "name": "existing",
+      "files": [
+        "backend/routes/admin.js",
+        "backend/routes/checkin.js",
+        "backend/routes/feedback.js",
+        "backend/routes/leave.js",
+        "backend/routes/makeup.js",
+        "backend/routes/membership.js",
+        "backend/routes/messages.js",
+        "backend/routes/payroll.js",
+        "backend/routes/physical-tests.js",
+        "backend/routes/schedules.js",
+        "backend/routes/students.js",
+        "backend/utils/index.js"
+      ]
+    },
+    {
+      "name": "currentTime",
+      "files": [
+        "backend/routes/admin.js",
+        "backend/routes/checkin.js",
+        "backend/routes/feedback.js",
+        "backend/routes/leave.js",
+        "backend/routes/membership.js",
+        "backend/routes/messages.js",
+        "backend/routes/orders.js",
+        "backend/routes/points.js",
+        "backend/routes/schedules.js",
+        "backend/routes/settings.js",
+        "backend/utils/refund.js"
+      ]
+    },
+    {
+      "name": "valid",
+      "files": [
+        "web-admin/src/views/classes/index.vue",
+        "web-admin/src/views/growth/index.vue",
+        "web-admin/src/views/notifications/index.vue",
+        "web-admin/src/views/orders/index.vue",
+        "web-admin/src/views/products/index.vue",
+        "web-admin/src/views/profile/index.vue",
+        "web-admin/src/views/schedule/index.vue",
+        "web-admin/src/views/settings/index.vue",
+        "web-admin/src/views/staff/index.vue",
+        "web-admin/src/views/students/index.vue",
+        "web-admin/src/views/trial/index.vue"
+      ]
+    },
+    {
+      "name": "isAdmin",
+      "files": [
+        "backend/routes/admin.js",
+        "backend/routes/messages.js",
+        "backend/routes/schedules.js",
+        "backend/routes/students.js",
+        "web-admin/src/views/coach-stats/index.vue",
+        "web-admin/src/views/orders/index.vue",
+        "web-admin/src/views/schedule/index.vue",
+        "web-admin/src/views/settings/index.vue",
+        "web-admin/src/views/students/index.vue",
+        "web-admin/src/views/trial/index.vue"
+      ]
+    },
+    {
+      "name": "items",
+      "files": [
+        "backend/routes/membership.js",
+        "backend/routes/orders.js",
+        "backend/routes/students.js",
+        "backend/utils/revenue.js",
+        "web-admin/src/layouts/MainLayout.vue",
+        "web-admin/src/views/classes/index.vue",
+        "web-admin/src/views/dashboard/index.vue",
+        "web-admin/src/views/growth/index.vue",
+        "web-admin/src/views/notifications/index.vue",
+        "web-admin/src/views/parents/index.vue"
+      ]
+    },
+    {
+      "name": "userStore",
+      "files": [
+        "web-admin/src/composables/usePerm.js",
+        "web-admin/src/layouts/MainLayout.vue",
+        "web-admin/src/main.js",
+        "web-admin/src/views/NoAccess.vue",
+        "web-admin/src/views/coach-stats/index.vue",
+        "web-admin/src/views/dashboard/index.vue",
+        "web-admin/src/views/login/index.vue",
+        "web-admin/src/views/orders/index.vue",
+        "web-admin/src/views/profile/index.vue",
+        "web-admin/src/views/settings/index.vue"
+      ]
+    },
+    {
+      "name": "parts",
+      "files": [
+        "backend/routes/admin.js",
+        "backend/routes/attendances.js",
+        "backend/routes/schedules.js",
+        "backend/utils/payroll.js",
+        "backend/utils/refund.js",
+        "web-admin/src/components/ImportCsvDialog.vue",
+        "web-admin/src/router/index.js",
+        "web-admin/src/views/products/index.vue",
+        "web-admin/src/views/trial/index.vue"
+      ]
+    },
+    {
+      "name": "offset",
+      "files": [
+        "backend/routes/checkin.js",
+        "backend/routes/feedback.js",
+        "backend/routes/leave.js",
+        "backend/routes/makeup.js",
+        "backend/routes/membership.js",
+        "backend/routes/messages.js",
+        "backend/routes/trial.js",
+        "backend/utils/index.js",
+        "web-admin/src/views/schedule/index.vue"
+      ]
+    },
+    {
+      "name": "crypto",
+      "files": [
+        "backend/routes/membership.js",
+        "backend/routes/points.js",
+        "backend/routes/students.js",
+        "backend/utils/audit.js",
+        "backend/utils/index.js",
+        "backend/utils/queue.js",
+        "backend/utils/reminders.js",
+        "backend/utils/security.js",
+        "backend/utils/wechat-pay.js"
+      ]
+    },
+    {
+      "name": "route",
+      "files": [
+        "web-admin/src/layouts/MainLayout.vue",
+        "web-admin/src/views/hubs/OperationsHub.vue",
+        "web-admin/src/views/hubs/ParentsHub.vue",
+        "web-admin/src/views/hubs/SalesHub.vue",
+        "web-admin/src/views/hubs/StaffHub.vue",
+        "web-admin/src/views/hubs/StudentsHub.vue",
+        "web-admin/src/views/login/index.vue",
+        "web-admin/src/views/orders/index.vue",
+        "web-admin/src/views/students/index.vue"
+      ]
+    },
+    {
+      "name": "start",
+      "files": [
+        "backend/routes/finance.js",
+        "backend/routes/payroll.js",
+        "backend/routes/schedules.js",
+        "backend/utils/card-lifecycle.js",
+        "web-admin/src/views/attendance-records/index.vue",
+        "web-admin/src/views/checkin/index.vue",
+        "web-admin/src/views/coach-stats/index.vue",
+        "web-admin/src/views/schedule/index.vue"
+      ]
+    },
+    {
+      "name": "rules",
+      "files": [
+        "backend/routes/leave.js",
+        "backend/routes/membership.js",
+        "backend/routes/orders.js",
+        "backend/routes/settings.js",
+        "backend/utils/churn.js",
+        "backend/utils/reminders.js",
+        "web-admin/src/components/ImportCsvDialog.vue",
+        "web-admin/src/views/schedule/index.vue"
+      ]
+    },
+    {
+      "name": "base",
+      "files": [
+        "backend/routes/membership.js",
+        "backend/routes/orders.js",
+        "backend/utils/card-rules.js",
+        "backend/utils/payroll.js",
+        "backend/utils/terms.js",
+        "web-admin/src/constants/terms.js",
+        "web-admin/src/router/index.js",
+        "web-admin/src/views/schedule/index.vue"
+      ]
+    },
+    {
+      "name": "today",
+      "files": [
+        "backend/routes/admin.js",
+        "backend/routes/checkin.js",
+        "backend/routes/orders.js",
+        "backend/routes/payroll.js",
+        "backend/routes/schedules.js",
+        "backend/routes/students.js",
+        "web-admin/src/views/finance/index.vue"
+      ]
+    },
+    {
+      "name": "cards",
+      "files": [
+        "backend/routes/checkin.js",
+        "backend/routes/orders.js",
+        "backend/routes/students.js",
+        "backend/utils/deduction.js",
+        "backend/utils/reminders.js",
+        "backend/utils/renewal.js",
+        "backend/utils/revenue.js"
+      ]
+    },
+    {
+      "name": "limit",
+      "files": [
+        "backend/routes/checkin.js",
+        "backend/routes/comments.js",
+        "backend/routes/growth.js",
+        "backend/routes/messages.js",
+        "backend/routes/points.js",
+        "backend/utils/card-lifecycle.js",
+        "web-admin/src/utils/csv.js"
+      ]
+    },
+    {
+      "name": "parsed",
+      "files": [
+        "backend/routes/physical-tests.js",
+        "backend/routes/points.js",
+        "backend/utils/card-rules.js",
+        "backend/utils/reminders.js",
+        "backend/utils/renewal.js",
+        "web-admin/src/components/ImportCsvDialog.vue",
+        "web-admin/src/views/settings/index.vue"
+      ]
+    },
+    {
+      "name": "formatDate",
+      "files": [
+        "backend/utils/index.js",
+        "web-admin/src/utils/format.js",
+        "web-admin/src/views/feedback/index.vue",
+        "web-admin/src/views/growth/index.vue",
+        "web-admin/src/views/leave/index.vue",
+        "web-admin/src/views/orders/index.vue",
+        "web-admin/src/views/students/index.vue"
+      ]
+    },
+    {
+      "name": "onFilterChange",
+      "files": [
+        "web-admin/src/views/attendance-records/index.vue",
+        "web-admin/src/views/feedback/index.vue",
+        "web-admin/src/views/leave/index.vue",
+        "web-admin/src/views/notifications/index.vue",
+        "web-admin/src/views/orders/index.vue",
+        "web-admin/src/views/points/index.vue",
+        "web-admin/src/views/trial/index.vue"
+      ]
+    },
+    {
+      "name": "submitting",
+      "files": [
+        "web-admin/src/views/checkin/index.vue",
+        "web-admin/src/views/classes/index.vue",
+        "web-admin/src/views/makeup/index.vue",
+        "web-admin/src/views/orders/index.vue",
+        "web-admin/src/views/schedule/index.vue",
+        "web-admin/src/views/staff/index.vue",
+        "web-admin/src/views/trial/index.vue"
+      ]
+    },
+    {
+      "name": "syncUrl",
+      "files": [
+        "web-admin/src/views/hubs/OperationsHub.vue",
+        "web-admin/src/views/hubs/ParentsHub.vue",
+        "web-admin/src/views/hubs/SalesHub.vue",
+        "web-admin/src/views/hubs/StaffHub.vue",
+        "web-admin/src/views/hubs/StudentsHub.vue",
+        "web-admin/src/views/orders/index.vue",
+        "web-admin/src/views/students/index.vue"
+      ]
+    },
+    {
+      "name": "token",
+      "files": [
+        "backend/routes/auth.js",
+        "backend/utils/index.js",
+        "backend/utils/subscribe-msg.js",
+        "web-admin/src/api/request.js",
+        "web-admin/src/router/index.js",
+        "web-admin/src/store/user.js"
+      ]
+    },
+    {
+      "name": "user",
+      "files": [
+        "backend/routes/auth.js",
+        "backend/routes/feedback.js",
+        "backend/routes/followups.js",
+        "backend/routes/messages.js",
+        "backend/routes/schedules.js",
+        "backend/routes/wxpay.js"
+      ]
+    }
+  ],
+  "caveat": "未使用导出与重复函数名均为静态候选；删除前必须做运行时 tracing、全量回归与独立复审。"
+}

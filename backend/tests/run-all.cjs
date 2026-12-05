@@ -63,6 +63,7 @@ const SUITES = [
   ['sales-export-regression.cjs', 'P1-18 销售导出单品统计'],
   ['p2-fixes.test.js', 'P2 修复回归'],
   ['finance-refund-regression.cjs', '财务口径 + 退卡金额'],
+  ['property/finance-net.property.cjs', '性质测试 001：财务净额恒等式'],
   ['accounting-policy-regression.cjs', 'A01 会计口径裁决落地（退款归属 / 结转 / 合同负债）'],
   ['finance-payroll-regression.cjs', '薪资计算回归'],
   ['deduction-count-regression.cjs', '撤销签到课时回滚数量（迁移 019）'],

@@ -1,0 +1,17 @@
+# 治理与验证文档索引
+
+- [PHASE0-BASELINE.md](./PHASE0-BASELINE.md)：代码/测试/API/构建基线，以及四个目标的可行性结论。
+- [INVARIANTS.md](./INVARIANTS.md)：资金、权限、卡状态、幂等、数据一致性、时间、部署的不变量目录。
+- [BUG-LEDGER.md](./BUG-LEDGER.md)：81 条历史缺陷 → 不变量 → 性质测试的映射台账。
+- [bug-ledger.json](./bug-ledger.json)：机器可读台账（`uid` 唯一）。
+- [bug-ledger-source.tsv](./bug-ledger-source.tsv)：自包含源快照。
+- [VERIFICATION-LOG.md](./VERIFICATION-LOG.md)：判别性反向验证记录（含性质测试 30 FAIL 证据）。
+
+相关工具：
+
+```bash
+node tools/bench-api.cjs
+BENCH_SCALE=2000 node tools/bench-api.cjs
+node tools/analyze-codebase.cjs
+PROP_SEED=20261205 node backend/tests/property/finance-net.property.cjs
+```
