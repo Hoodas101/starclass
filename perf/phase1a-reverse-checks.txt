@@ -1,0 +1,36 @@
+[FAIL] summary/合同负债 {"expected":{"gross":16237785,"refunded":8210277,"net":8027508,"recognized":1521770,"liability":6505738},"actual":{"revenue":{"gross":16237785,"discount":0,"refunded":8210277,"net":8027508},"recognized":1521770,"liability":9549278}}
+合同负债/排名守恒性质测试：1 FAIL
+[FAIL] i=0 state=pending mode=count payable=4367 refundedBefore=0
+[FAIL] i=1 state=refunded mode=count payable=101122 refundedBefore=0
+[FAIL] i=2 state=pending mode=count payable=24586 refundedBefore=0
+[FAIL] i=3 state=pending mode=count payable=112124 refundedBefore=0
+[FAIL] i=7 state=pending mode=time payable=124034 refundedBefore=0
+[FAIL] i=9 state=refunded mode=count payable=50130 refundedBefore=0
+[FAIL] i=11 state=refunded mode=time payable=112708 refundedBefore=0
+[FAIL] i=12 state=refunded mode=time payable=30711 refundedBefore=0
+[FAIL] i=14 state=pending mode=count payable=89055 refundedBefore=0
+[FAIL] i=17 state=refunded mode=time payable=21931 refundedBefore=0
+[FAIL] i=18 state=refunded mode=count payable=192708 refundedBefore=0
+[FAIL] i=21 state=refunded mode=time payable=128620 refundedBefore=0
+[FAIL] i=23 state=pending mode=time payable=94706 refundedBefore=0
+[FAIL] i=24 state=refunded mode=time payable=58105 refundedBefore=0
+[FAIL] i=26 state=pending mode=count payable=152563 refundedBefore=0
+[FAIL] i=27 state=refunded mode=time payable=169881 refundedBefore=0
+[FAIL] i=28 state=pending mode=count payable=4946 refundedBefore=0
+退卡资金安全性质测试：17 FAIL
+[FAIL] i=1 payable=82329 refunded=10120 remain=72209 mode=count formula=paid + 999999 rules={"beforeStart":"full","beforeStartPercent":35,"afterStart":"percent","afterStartPercent":48,"needApproval":true,"processDays":7}
+[FAIL] i=7 payable=20904 refunded=3587 remain=17317 mode=time formula=paid + 999999 rules={"beforeStart":"full","beforeStartPercent":0,"afterStart":"unused","afterStartPercent":38,"needApproval":true,"processDays":7}
+[FAIL] i=10 payable=22527 refunded=10667 remain=11860 mode=time formula=paid + 999999 rules={"beforeStart":"full","beforeStartPercent":28,"afterStart":"unused","afterStartPercent":49,"needApproval":true,"processDays":7}
+[FAIL] i=13 payable=115709 refunded=76473 remain=39236 mode=time formula=paid + 999999 rules={"beforeStart":"full","beforeStartPercent":7,"afterStart":"unused","afterStartPercent":38,"needApproval":true,"processDays":7}
+[FAIL] i=18 payable=131211 refunded=2585 remain=128626 mode=count formula=paid + 999999 rules={"beforeStart":"full","beforeStartPercent":28,"afterStart":"percent","afterStartPercent":7,"needApproval":true,"processDays":7}
+[FAIL] i=22 payable=196971 refunded=192756 remain=4215 mode=count formula=paid + 999999 rules={"beforeStart":"percent","beforeStartPercent":23,"afterStart":"unused","afterStartPercent":46,"needApproval":true,"processDays":7}
+[FAIL] i=24 payable=1276 refunded=317 remain=959 mode=time formula=paid + 999999 rules={"beforeStart":"full","beforeStartPercent":36,"afterStart":"unused","afterStartPercent":5,"needApproval":true,"processDays":7}
+[FAIL] i=28 payable=126458 refunded=65964 remain=60494 mode=count formula=paid + 999999 rules={"beforeStart":"full","beforeStartPercent":31,"afterStart":"unused","afterStartPercent":4,"needApproval":true,"processDays":7}
+[FAIL] i=30 payable=84186 refunded=3521 remain=80665 mode=count formula=paid + 999999 rules={"beforeStart":"percent","beforeStartPercent":49,"afterStart":"percent","afterStartPercent":26,"needApproval":true,"processDays":7}
+[FAIL] i=36 payable=90056 refunded=85240 remain=4816 mode=time formula=paid + 999999 rules={"beforeStart":"full","beforeStartPercent":43,"afterStart":"unused","afterStartPercent":38,"needApproval":true,"processDays":7}
+[FAIL] i=39 payable=164607 refunded=144129 remain=20478 mode=time formula=paid + 999999 rules={"beforeStart":"percent","beforeStartPercent":15,"afterStart":"unused","afterStartPercent":45,"needApproval":true,"processDays":7}
+[FAIL] i=49 payable=87944 refunded=79279 remain=8665 mode=time formula=paid + 999999 rules={"beforeStart":"percent","beforeStartPercent":3,"afterStart":"unused","afterStartPercent":34,"needApproval":true,"processDays":7}
+[FAIL] i=53 payable=18650 refunded=6818 remain=11832 mode=time formula=paid + 999999 rules={"beforeStart":"full","beforeStartPercent":1,"afterStart":"percent","afterStartPercent":11,"needApproval":true,"processDays":7}
+[FAIL] i=56 payable=51791 refunded=24378 remain=27413 mode=count formula=paid + 999999 rules={"beforeStart":"percent","beforeStartPercent":32,"afterStart":"unused","afterStartPercent":23,"needApproval":true,"processDays":7}
+[FAIL] i=58 payable=157803 refunded=113588 remain=44215 mode=count formula=paid + 999999 rules={"beforeStart":"full","beforeStartPercent":36,"afterStart":"percent","afterStartPercent":9,"needApproval":true,"processDays":7}
+退款上限/因子恒等式性质测试：15 FAIL

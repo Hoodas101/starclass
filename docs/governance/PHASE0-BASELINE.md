@@ -25,17 +25,17 @@
 
 | 层 | 结果 | 耗时 |
 |---|---|---:|
-| 后端全量 `backend/tests/run-all.cjs` | 基线 **53/53**；Phase 0 加入 1 个性质测试后 **54/54**，full-system 汇总 367 PASS / 0 FAIL / 0 WARN，性质测试 30/30 | **22.04s**（基线） |
+| 后端全量 `backend/tests/run-all.cjs` | 基线 **53/53**；Phase 0 **54/54**；Phase 1A 追加 3 个性质测试后 **57/57**，full-system 汇总 367 PASS / 0 FAIL / 0 WARN | **22.04s**（基线） |
 | 前端 `web-admin npm test` | 5 套件，**124 PASS + 导出面守卫 1 项** | 未单独计时 |
 | 小程序离线门禁 | **5/5** | 未单独计时 |
 | 前端构建 | `vite build` 通过 | **4.16s**（`real 4.74s`） |
 
 前端产物：`dist` 约 **2.7 MB**；最大 chunk 为 `element-plus` 573 KB、`echarts` 510 KB、`xlsx` 488 KB。
 
-首个性质测试：`backend/tests/property/finance-net.property.cjs`（I-M1 净额恒等式 + I-M2 退款归属月）。
-- 随机 seed（`PROP_SEED` 可复现）生成 10 组订单/退款，每组查询「合并区间 / 支付月 / 退款月」三次，共 30 个断言；
-- 反向把 `netRevenue` 减 1 后 30/30 变红，证明测试具备判别性；
-- 已注册进 `run-all.cjs`，后端套件从 53 增至 54。
+性质测试（Phase 1A）：`backend/tests/property/` 下 4 个文件，覆盖 I-M1~I-M7 与退卡资金安全。
+- `finance-net`：随机 seed 生成 10 组订单/退款，每组查询「合并区间 / 支付月 / 退款月」三次，共 30 个断言；
+- 反向把 `netRevenue` 减 1 后 30/30 变红；`membership-refund` 移除无收款守卫后 17 FAIL；`refund-clamp` 双层夹取同时移除后 15 FAIL；
+- 已注册进 `run-all.cjs`，后端套件从 53 增至 57。
 
 ## 3. API 基线（隔离库）
 
@@ -71,7 +71,7 @@
 ### 4.3 “每个历史 bug 转性质测试”需要台账，不可声称已完成
 
 - 审计台账可解析出 **81 条**历史缺陷（78 个唯一编号标签，3 组编号跨轮复用）；按关键词粗分类：资金 10、幂等/并发 9、权限 9、排课/容量 5、考勤/扣课 5、时间 2、生命周期 1、积分 1、待分类 39。
-- 当前 `propertyStatus` 全部为 `unmapped`。Phase 1 必须先映射到不变量，再写性质测试；不能把“已有回归断言”等同于“性质测试”。
+- Phase 1A 已映射 4 条（2 covered / 2 partial），其余 77 条仍为 `unmapped`。不能把“已有回归断言”等同于“性质测试”。
 
 ### 4.4 “全量形式证明”当前技术栈不可行
 
