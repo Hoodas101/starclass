@@ -1,6 +1,6 @@
 # 历史缺陷 → 不变量 → 性质测试台账
 
-- 状态：**Phase 1A 已映射 4 条（2 covered / 2 partial），其余 77 条仍为 `unmapped`**
+- 状态：**Phase 1A 已映射 4 条（1 covered / 3 partial），其余 77 条仍为 `unmapped`**
 - 仓内权威快照：`docs/governance/bug-ledger-source.tsv`（81 行 + 表头，`uid` 唯一；SHA256 记录在 JSON）
 - 上游来源：`starclass-审计修复追踪台账.md`（仓外历史文档，仅作溯源；完整 SHA256 记录在 JSON）
 - 机器可读清单：`docs/governance/bug-ledger.json`（`source` 指向仓内 TSV）
@@ -14,9 +14,9 @@
 | 唯一编号标签 | 78（`P0-1/P0-2/P0-3` 在后续审计轮次被复用） |
 | 关键词粗分类成功 | 42 |
 | 待分类（`I-X`） | 39 |
-| 已映射到性质测试 | **4**（2 covered / 2 partial） |
+| 已映射到性质测试 | **4**（1 covered / 3 partial） |
 | 未映射 | **77** |
-| 后端回归套件 | 54（含 1 个性质测试） |
+| 后端回归套件 | 57（含 4 个性质测试） |
 | 前端测试套件 | 5 |
 
 > `legacyStatus` 是审计台账当时的状态快照（多为“进行中”），**不代表当前是否已修复**；必须以代码、测试与提交证据重新判定。
@@ -29,7 +29,7 @@
 | P1-A2 | 微信回调不校验金额、可把已退款订单翻回 paid | I-I1 / I-M4 | 随机回调金额/状态：非法金额不得改变订单终态 | 未映射 |
 | P1-A3 | 时效卡永不结转收入，合同负债系统性高估 | I-M3 | `finance-consistency.property.cjs`：负债恒等式；逐月结转生命周期未覆盖 | **partial** |
 | P1-A4 | 全额退款/退卡不冲销已结转收入 | I-M3 | `finance-consistency.property.cjs`：负债恒等式；冲销路径未覆盖 | **partial** |
-| P1-A6 | 财务月报退款归属依赖 updated_at 可漂移 | I-M2 | `finance-net.property.cjs`：跨月退款按 last_refunded_at 归集 | **covered** |
+| P1-A6 | 财务月报退款归属依赖 updated_at 可漂移 | I-M2 | `finance-net.property.cjs`：跨月退款按 last_refunded_at 归集；`last_refunded_at=0` 回退路径未覆盖 | **partial** |
 | P0-3 | 订单取消与支付竞态 → 卡与钱双逃逸 | I-I1 / I-C3 | 并发取消+支付：最多一个终态生效 | 未映射 |
 | P1-B6 | 全局权限 OR/AND 语义矛盾、空白页无提示 | I-P3 | 随机权限集合：入口可见 ⇒ 接口不 403 | 未映射 |
 | P1-D7 | 教师点名标 leave 绕过请假扣课规则 | I-D2 | 任意点名/请假组合：扣课台账守恒 | 未映射 |
@@ -60,4 +60,4 @@
 
 - 81 条来自审计台账表格，未包含 CHANGELOG 中 182 条加粗变更项；后续需合并去重。
 - 关键词分类只是初筛，不能替代人工语义判断。
-- 现有 54 个后端套件（含 1 个性质测试）是“示例/回归断言”，不等于性质测试；不能把套件数量当作覆盖率。
+- 现有 57 个后端套件（含 4 个性质测试）是“示例/回归断言”，不等于性质测试；不能把套件数量当作覆盖率。

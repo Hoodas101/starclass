@@ -22,7 +22,7 @@
 ## 2026-12-06 · Phase 1A 资金类性质测试反向验证
 
 - `finance-consistency.property.cjs`：把 `contractLiability` 的减号改成加号 → **1 FAIL**（合同负债断言）。
-- `membership-refund.property.cjs`：移除 `if (!hasPaidOrder) refundAmount = 0;` → **17 FAIL**（无收款卡出现退款）。
+- `membership-refund.property.cjs`：移除 `if (!hasPaidOrder) refundAmount = 0;` → **17 FAIL**（无收款卡出现退款）；正常路径 150/150，其中 paid 正退款 7 例，避免“全零退款”假绿。
 - `refund-clamp.property.cjs`：同时移除 `refund.js` 与 `formula.js` 的双层夹取 → **15 FAIL**（公式退超净收）。
 - 日志：`perf/phase1a-reverse-checks.txt`；每次反向改动后均已恢复，`git diff` 为空。
 - 说明：`refund-clamp` 只移除单层夹取仍安全（防御性双层夹取）；必须两层同时移除才变红，这是预期行为。

@@ -13,5 +13,6 @@
 node tools/bench-api.cjs
 BENCH_SCALE=2000 node tools/bench-api.cjs
 node tools/analyze-codebase.cjs
+node tools/build-bug-ledger.cjs
 PROP_SEED=20261205 node backend/tests/property/finance-net.property.cjs
 ```

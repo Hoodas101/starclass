@@ -8,7 +8,7 @@
 | ID | 不变量 | 当前证据 | 缺口 | 建议方法 |
 |---|---|---|---|---|
 | I-M1 | 任一统计范围内 `net = gross − refunded` | `finance-refund-regression.cjs`、`round6 P6b` | 仅覆盖部分区间/维度 | 属性测试：随机订单/退款序列，检查所有报表恒等式 |
-| I-M2 | 收入按 `paid_at` 归属支付月；退款按 `last_refunded_at` 归属退款月 | `accounting-policy-regression.cjs` 10/10 | 存量 `last_refunded_at=0` 行仍回退 `updated_at` | 属性测试 + 只读盘点；回填需人工批准 |
+| I-M2 | 收入按 `paid_at` 归属支付月；退款按 `last_refunded_at` 归属退款月 | `accounting-policy-regression.cjs` 10/10；`finance-net.property.cjs` 30/30（跨月） | 存量 `last_refunded_at=0` 行仍回退 `updated_at`，未覆盖 | 属性测试 + 只读盘点；回填需人工批准 |
 | I-M3 | 合同负债 = 全期已收净额 − 全期累计结转，且为时点存量 | `accounting-policy-regression` U15；`finance-consistency.property.cjs` 2/2 | 未覆盖时效卡逐月结转生命周期 | 模型检查：退款/结转状态机；属性测试组合序列 |
 | I-M4 | 累计退款 ≤ 订单 `payable_amount`；单次退款 ≤ 剩余可退额 | `refund-clamp.property.cjs` 180/180；`membership-refund.property.cjs` 150/150 | 并发退款仅部分覆盖 | 属性测试 + 并发模型（两请求同时退） |
 | I-M5 | 无已支付订单的卡不得产生现金退款 | `membership-refund.property.cjs` 150/150；反向移除守卫 17 FAIL | 载体订单分支当前不可达，属潜在路径 | 属性测试：卡/订单状态组合；模型检查护栏 |

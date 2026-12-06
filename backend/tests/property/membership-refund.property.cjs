@@ -70,6 +70,7 @@ console.log(`PROP_SEED=${BASE_SEED}`);
 const rand = mulberry32(BASE_SEED);
 let failed = 0;
 let checks = 0;
+let paidPositive = 0;
 
 for (let i = 0; i < 30; i++) {
   const state = ['none', 'pending', 'paid', 'refunded'][randInt(rand, 0, 3)];
@@ -103,6 +104,7 @@ for (let i = 0; i < 30; i++) {
   const card = db.prepare('SELECT * FROM member_cards WHERE id = ?').get(cardId);
   const order = orderId ? db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) : null;
   const carrier = db.prepare("SELECT COUNT(*) AS n FROM orders WHERE order_type = 'refund_standalone' AND items LIKE ?").get(`%${cardId}%`).n;
+  const refundRows = db.prepare("SELECT COUNT(*) AS n FROM orders WHERE order_type = 'refund' AND items LIKE ?").get(`%${cardId}%`).n;
 
   const hasPaid = state === 'paid';
   const remainRoom = hasPaid ? Math.max(0, payable - refundedBefore) : 0;
@@ -112,13 +114,15 @@ for (let i = 0; i < 30; i++) {
   const okAmount = hasPaid
     ? data.refundAmount >= 0 && data.refundAmount <= remainRoom
     : data.refundAmount === 0 && data.orderId === null;
-  const okCarrier = hasPaid ? carrier === 0 : carrier === 0; // 两种路径都不应产生独立载体单
+  // 无已支付订单：既不能有载体单，也不能有 RFND 台账行；有已支付订单：不应产生独立载体单。
+  const okCarrier = hasPaid ? carrier === 0 : (carrier === 0 && refundRows === 0);
   const okCard = card && card.status === 'refunded'
     && (mode === 'count' ? card.remaining_classes === 0 : card.expires_at <= afterCall);
   const okOrder = !hasPaid || (order
     && order.refunded_amount === Math.min(payable, refundedBefore + data.refundAmount)
     && (data.refundAmount === 0 || order.last_refunded_at > 0));
 
+  if (hasPaid && data.refundAmount > 0) paidPositive++;
   checks += 5;
   if (!okResp || !okAmount || !okCarrier || !okCard || !okOrder) {
     failed++;
@@ -130,5 +134,9 @@ for (let i = 0; i < 30; i++) {
   }
 }
 
-console.log(`\n退卡资金安全性质测试：${failed ? failed + ' FAIL' : `${checks}/${checks} PASS`}`);
+if (paidPositive === 0) {
+  failed++;
+  console.log('[FAIL] 30 个 paid 场景均未产生正退款，测试可能假绿');
+}
+console.log(`\n退卡资金安全性质测试：${failed ? failed + ' FAIL' : `${checks}/${checks} PASS`}（paid 正退款 ${paidPositive} 例）`);
 process.exit(failed ? 1 : 0);

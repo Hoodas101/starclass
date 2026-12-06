@@ -20,6 +20,7 @@
     "check:data-gate": "node tools/data-consistency-gate-test.mjs",
     "bench:api": "node tools/bench-api.cjs",
     "analyze:code": "node tools/analyze-codebase.cjs",
+    "analyze:ledger": "node tools/build-bug-ledger.cjs",
     "install:all": "cd backend && npm install && cd ../web-admin && npm install"
   },
   "dependencies": {},
