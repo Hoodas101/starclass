@@ -7,6 +7,8 @@
 | `codebase-analysis.json` | LOC、最大文件、导出面、同名函数候选 | `node tools/analyze-codebase.cjs` |
 | `property-reverse-check.txt` | 性质测试 001 反向验证（30 FAIL）证据 | 见 `docs/governance/VERIFICATION-LOG.md` |
 | `phase1a-reverse-checks.txt` | Phase 1A 三类资金性质测试反向验证汇总 | 见 `docs/governance/VERIFICATION-LOG.md` |
+| `phase1b-api-seed.json` | 优化后种子库基准 | `BENCH_ITER=30 BENCH_OUT=perf/phase1b-api-seed.json node tools/bench-api.cjs` |
+| `phase1b-api-scale2000.json` | 优化后规模库基准 | `BENCH_SCALE=2000 BENCH_ITER=20 BENCH_OUT=perf/phase1b-api-scale2000.json node tools/bench-api.cjs` |
 
 约束：
 - 基准只使用 `/tmp` 隔离种子库，不读写真实库。

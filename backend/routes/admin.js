@@ -66,14 +66,18 @@ const ORDER_BASE_WHERE = "status IN ('paid','refunded') AND order_type != 'refun
 
 /** 区间净营收：返回 { amount, count }；count 为落在区间内的成交订单数 */
 function netRevenue(from, to, extraSql = '', params = []) {
-  const inc = db.prepare(`SELECT COALESCE(SUM(payable_amount), 0) AS total, COUNT(*) AS cnt
-    FROM orders WHERE ${ORDER_BASE_WHERE} AND paid_at >= ? AND paid_at < ?${extraSql}`)
-    .get(from, to, ...params);
-  const ref = db.prepare(`SELECT COALESCE(SUM(refunded_amount), 0) AS total
-    FROM orders WHERE ${ORDER_BASE_WHERE} AND refunded_amount > 0
-      AND ${REFUND_TS_SQL} >= ? AND ${REFUND_TS_SQL} < ?${extraSql}`)
-    .get(from, to, ...params);
-  return { amount: (inc?.total || 0) - (ref?.total || 0), count: inc?.cnt || 0 };
+  // Phase 1B：原实现每次调用扫两遍 orders（收入段 + 退款段），看板一次请求调用 8 次
+  // = 16 次扫描。合并为一次条件聚合后只扫一遍，口径不变：
+  //   · 收入段仍按 paid_at 半开区间 [from, to)，count 只数收入段订单；
+  //   · 退款段仍按 REFUND_TS_SQL 且 refunded_amount > 0。
+  const row = db.prepare(`SELECT
+      COALESCE(SUM(CASE WHEN paid_at >= ? AND paid_at < ? THEN payable_amount ELSE 0 END), 0) AS total,
+      COUNT(CASE WHEN paid_at >= ? AND paid_at < ? THEN 1 END) AS cnt,
+      COALESCE(SUM(CASE WHEN refunded_amount > 0
+        AND ${REFUND_TS_SQL} >= ? AND ${REFUND_TS_SQL} < ? THEN refunded_amount ELSE 0 END), 0) AS ref
+    FROM orders WHERE ${ORDER_BASE_WHERE}${extraSql}`)
+    .get(from, to, from, to, from, to, ...params);
+  return { amount: (row?.total || 0) - (row?.ref || 0), count: row?.cnt || 0 };
 }
 
 /** 区间签单人排名：收入段按 paid_at、退款段按退款时间，按签单人合并后可出现负额（净退款） */

@@ -6,6 +6,7 @@
 - [bug-ledger.json](./bug-ledger.json)：机器可读台账（`uid` 唯一）。
 - [bug-ledger-source.tsv](./bug-ledger-source.tsv)：自包含源快照。
 - [VERIFICATION-LOG.md](./VERIFICATION-LOG.md)：判别性反向验证记录（含性质测试 30 FAIL 证据）。
+- [PHASE1B-PERF.md](./PHASE1B-PERF.md)：性能热点、优化前后数据与回滚方式。
 
 相关工具：
 
