@@ -27,6 +27,14 @@
 - 日志：`perf/phase1a-reverse-checks.txt`；每次反向改动后均已恢复，`git diff` 为空。
 - 说明：`refund-clamp` 只移除单层夹取仍安全（防御性双层夹取）；必须两层同时移除才变红，这是预期行为。
 
+## 2026-12-06 · Phase 1B 性能对比
+
+- 同环境基线：`3b1b8c1` 工作树，Node 22.23.4，2,000 学员 / 8,000 订单。
+- `/api/students`：25.23ms → **5.33ms**（约 4.7x）。
+- `/api/admin/dashboard`：15.12ms → **12.78ms**（约 1.18x）。
+- 全量回归：**57/57 套件，367 PASS / 0 FAIL / 0 WARN**。
+- 数据：`perf/phase1b-base-*.json`、`perf/phase1b-api-*.json`；详见 `PHASE1B-PERF.md`。
+
 ## 2026-12-06 · 跨端权限契约
 
 - 工具：`tools/check-perms-contract.mjs --with-miniprogram <mp>`

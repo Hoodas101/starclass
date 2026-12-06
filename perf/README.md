@@ -9,6 +9,7 @@
 | `phase1a-reverse-checks.txt` | Phase 1A 三类资金性质测试反向验证汇总 | 见 `docs/governance/VERIFICATION-LOG.md` |
 | `phase1b-api-seed.json` | 优化后种子库基准 | `BENCH_ITER=30 BENCH_OUT=perf/phase1b-api-seed.json node tools/bench-api.cjs` |
 | `phase1b-api-scale2000.json` | 优化后规模库基准 | `BENCH_SCALE=2000 BENCH_ITER=20 BENCH_OUT=perf/phase1b-api-scale2000.json node tools/bench-api.cjs` |
+| `phase1b-base-seed.json` / `phase1b-base-scale2000.json` | 同环境优化前基准（`3b1b8c1`） | 在 `3b1b8c1` 工作树运行同一 bench 命令 |
 
 约束：
 - 基准只使用 `/tmp` 隔离种子库，不读写真实库。
