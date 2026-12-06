@@ -8,7 +8,7 @@
 export const VIEW_ALL = '__all__'
 export const VIEW_FILTERED = '__filtered__'
 
-export const SYSTEM_VIEWS = [
+const SYSTEM_VIEWS = [
   { id: VIEW_ALL, name: '全部成员', system: true },
   { id: VIEW_FILTERED, name: '当前筛选', system: true },
 ]

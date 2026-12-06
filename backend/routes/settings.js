@@ -556,7 +556,7 @@ router.post('/backups/create', async (req, res) => {
 router.delete('/backups/:filename', (req, res) => {
   try {
     if (!isAdminReq(req)) return res.status(403).json(fail('仅管理员可删除备份', 403));
-    const result = deleteBackup(req.params.filename);
+    deleteBackup(req.params.filename);
     res.json(success({ deleted: true, filename: req.params.filename }));
   } catch (err) {
     console.error('[backup delete]', err && err.stack ? err.stack : err);

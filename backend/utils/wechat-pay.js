@@ -11,9 +11,6 @@
  * 未配置时所有支付接口返回未开通提示，不影响系统其他功能。
  */
 
-const crypto = require('crypto');
-const { generateId, now } = require('../utils');
-
 const CONFIG = {
   appid: process.env.WX_APPID || '',
   mchId: process.env.WX_MCH_ID || '',

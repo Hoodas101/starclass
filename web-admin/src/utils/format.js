@@ -30,9 +30,9 @@ export const relativeDue = (ts) => {
 }
 
 /** 会员卡“不限有效期”哨兵时间戳（2100-01-01，次数卡无期限时使用） */
-export const CARD_NO_EXPIRY_TS = 4102444800000
+const CARD_NO_EXPIRY_TS = 4102444800000
 
-export const isCardNoExpiry = (ts) => !!ts && Number(ts) >= CARD_NO_EXPIRY_TS
+const isCardNoExpiry = (ts) => !!ts && Number(ts) >= CARD_NO_EXPIRY_TS
 
 export const formatCardExpiry = (ts) => {
   if (!ts) return '—'

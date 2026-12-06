@@ -7,6 +7,7 @@
 - [bug-ledger-source.tsv](./bug-ledger-source.tsv)：自包含源快照。
 - [VERIFICATION-LOG.md](./VERIFICATION-LOG.md)：判别性反向验证记录（含性质测试 30 FAIL 证据）。
 - [PHASE1B-PERF.md](./PHASE1B-PERF.md)：性能热点、优化前后数据与回滚方式。
+- [PHASE1C-DELETION.md](./PHASE1C-DELETION.md)：可证删减清单、证据与“删除一半”可行性结论。
 
 相关工具：
 

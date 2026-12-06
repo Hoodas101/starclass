@@ -58,7 +58,6 @@ router.post('/create', async (req, res) => {
     }
 
     // 获取支付者 openid（微信登录的 openid）
-    const user = db.prepare('SELECT openid FROM users WHERE openid = ?').get(openid);
     const wxOpenid = String(openid).startsWith('wx_') ? openid.substring(3) : openid;
 
     const result = await createPrepayOrder({

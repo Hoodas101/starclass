@@ -82,14 +82,6 @@ function detectImageType(buf) {
   return null;
 }
 
-// 仅删除头像目录内的旧文件，防止 avatar URL 由客户端传入造成路径穿越删除任意文件。
-function safeUnlinkAvatar(url) {
-  if (!url || typeof url !== 'string') return;
-  const rel = url.replace(/^\/+/, '');
-  if (!rel.startsWith('uploads/avatars/')) return;
-  try { fs.unlinkSync(path.join(__dirname, '..', rel)); } catch (e) { /* 不存在或删除失败：忽略 */ }
-}
-
 /**
  * POST /api/auth/upload/avatar — 上传个人头像（base64 → 本地文件）
  * Body: { dataUrl }  返回 { url: '/uploads/avatars/xxx.<ext>' }
@@ -130,7 +122,7 @@ router.post('/upload/avatar', (req, res) => {
  */
 router.post('/login', (req, res) => {
   try {
-    const { nickname = '家长', avatarUrl = '', gender = 'unknown', phone, role, password } = req.body;
+    const { nickname = '家长', avatarUrl = '', phone, role, password } = req.body;
     // 凭证登录（带密码）：角色由服务端按手机号权威判定，前端无需选择身份
     const isCredential = !!password;
     const requestedRole = role || 'parent';
@@ -398,7 +390,7 @@ async function getWxAccessToken(appid, secret) {
  */
 router.post('/phone-login', async (req, res) => {
   try {
-    const { code, nickname = '微信用户', avatarUrl = '', gender = 'unknown' } = req.body;
+    const { code, nickname = '微信用户', avatarUrl = '' } = req.body;
     if (!code) return res.json(fail('缺少微信手机号授权 code'));
 
     const appid = process.env.WX_APPID;

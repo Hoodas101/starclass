@@ -28,7 +28,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-const { generateId, success, fail, safeFail, getOpenId, now, escapeLike, parsePagination, isAdminReq, isCoachReq, isStaffReq, canViewStudentData, getActor, recordAudit } = require('../utils');
+const { generateId, success, fail, safeFail, getOpenId, now, escapeLike, parsePagination, isAdminReq, isCoachReq, isStaffReq, getActor, recordAudit } = require('../utils');
 // 已删除（status='refunded'）/ 已归档学员的统一排除条件（学员表别名须为 s）
 const { ACTIVE_STUDENT_SQL } = require('../utils/student-state');
 

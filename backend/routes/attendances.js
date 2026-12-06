@@ -13,7 +13,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-const { success, fail, safeFail, parsePagination, isStaffReq, canViewStudentData, attendanceRate } = require('../utils');
+const { success, safeFail, parsePagination, isStaffReq, canViewStudentData, attendanceRate } = require('../utils');
 
 /**
  * 计算两个 HH:mm 时间字符串之间的分钟差（结束 > 开始才有效）
@@ -161,7 +161,6 @@ router.get('/', (req, res) => {
   try {
     // 全员上课记录仅管理端工作人员可见（管理者/教练/销售）
     if (!isStaffReq(req)) return res.status(403).json(safeFail('仅管理端工作人员可查看全部上课记录'));
-    const { studentId, classId, courseId, teacherId, startDate, endDate, status } = req.query;
     const { page, pageSize, offset } = parsePagination(req.query);
 
     const { where, params } = buildWhere(req.query);

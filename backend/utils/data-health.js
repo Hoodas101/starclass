@@ -12,7 +12,7 @@
  * 0 元 / 重名卡种、教练表混入销售：涉及定价与人事语义，只报告不自动改。
  */
 const db = require('../db');
-const { now, recordAudit } = require('../utils');
+const { recordAudit } = require('../utils');
 
 // 报告里「孤儿家长账号」的判定：parent 角色 + 手机号自动建号（phone_ 前缀）+ 无任何绑定
 const ORPHAN_PARENT_WHERE = `
