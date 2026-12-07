@@ -78,7 +78,10 @@ if (!orderSrc.includes("UPDATE orders SET status = 'paid', paid_at = ?, updated_
 if (!orderSrc.includes("const fresh = db.prepare('SELECT * FROM orders WHERE id = ?').get(id)")) {
   failed++; console.log('[FAIL] 取消路径缺少事务内重读');
 }
-checks += 2;
+if (!orderSrc.includes("UPDATE orders SET status = 'cancelled', updated_at = ? WHERE id = ? AND status = ?")) {
+  failed++; console.log('[FAIL] 取消路径缺少原子认领谓词');
+}
+checks += 3;
 
 (async () => {
   for (let i = 0; i < 20; i++) {

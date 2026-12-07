@@ -2,33 +2,30 @@
 微信回调金额/终态性质测试：1 FAIL
 [FAIL] 支付原子认领谓词缺失
 订单支付/取消交错性质测试：1 FAIL
+[FAIL] 取消路径缺少原子认领谓词
+[FAIL] i=0 payable=13956 final=paid
+[FAIL] i=1 payable=83750 final=paid
+[FAIL] i=2 payable=85008 final=paid
+[FAIL] i=3 payable=66642 final=paid
+[FAIL] i=4 payable=18114 final=paid
+[FAIL] i=5 payable=79766 final=paid
+[FAIL] i=6 payable=39173 final=paid
+[FAIL] i=7 payable=30987 final=paid
+[FAIL] i=8 payable=82100 final=paid
+[FAIL] i=9 payable=16782 final=paid
+[FAIL] i=10 payable=7787 final=paid
+[FAIL] i=11 payable=10105 final=paid
+[FAIL] i=12 payable=34128 final=paid
+[FAIL] i=13 payable=10989 final=paid
+[FAIL] i=14 payable=79036 final=paid
+[FAIL] i=15 payable=45255 final=paid
+[FAIL] i=16 payable=73586 final=paid
+[FAIL] i=17 payable=33898 final=paid
+[FAIL] i=18 payable=40548 final=paid
+[FAIL] i=19 payable=39300 final=paid
+订单支付/取消交错性质测试：21 FAIL
 [FAIL] 退款乐观锁谓词缺失
-[FAIL] i=0 payable=28601 attempts=[14585,11431,3095,13685]
-[FAIL] i=1 payable=78832 attempts=[38825,7899]
-[FAIL] i=2 payable=16312 attempts=[3334,1067]
-[FAIL] i=3 payable=158240 attempts=[69840,32122,38442]
-[FAIL] i=4 payable=79086 attempts=[14321,12805,11607]
-[FAIL] i=5 payable=52366 attempts=[9226,9758]
-[FAIL] i=6 payable=70183 attempts=[34777,19248,34798,2912]
-[FAIL] i=7 payable=48944 attempts=[7568,12141]
-[FAIL] i=8 payable=105903 attempts=[56122,29623]
-[FAIL] i=9 payable=174843 attempts=[14623,21411,63468]
-[FAIL] i=10 payable=184773 attempts=[101348,75507,98979,46484]
-[FAIL] i=11 payable=3755 attempts=[1557,1751]
-[FAIL] i=12 payable=196900 attempts=[14437,107121,59751,27887]
-[FAIL] i=13 payable=167720 attempts=[5814,1063]
-[FAIL] i=14 payable=85889 attempts=[15131,23749]
-[FAIL] i=15 payable=30046 attempts=[8428,11939,11185]
-[FAIL] i=16 payable=108936 attempts=[7934,8602,58345]
-[FAIL] i=17 payable=3861 attempts=[704,1730,1093]
-[FAIL] i=18 payable=52834 attempts=[4413,10587,18326]
-[FAIL] i=19 payable=109271 attempts=[38123,18910,56682]
-[FAIL] i=20 payable=115409 attempts=[59750,51874,66112,40279]
-[FAIL] i=21 payable=142852 attempts=[71163,6731,68091,15786]
-[FAIL] i=22 payable=90526 attempts=[52102,16179,50634]
-[FAIL] i=23 payable=2701 attempts=[446,5,1395,203]
-[FAIL] i=24 payable=58416 attempts=[26649,21019,26939,18534]
-并发/连续退款性质测试：26 FAIL
+并发/连续退款性质测试：1 FAIL
 [FAIL] i=0 payable=28601 attempts=[14585,11431,3095,13685]
 [FAIL] i=6 payable=70183 attempts=[34777,19248,34798,2912]
 [FAIL] i=10 payable=184773 attempts=[101348,75507,98979,46484]

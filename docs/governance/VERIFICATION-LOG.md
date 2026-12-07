@@ -29,13 +29,14 @@
 
 ## 2026-12-07 · Phase 1D 三条资金高风险
 
-- 新增 3 个性质测试：`wxpay-callback`（120）、`order-race`（62）、`refund-concurrent`（126）。
+- 新增 3 个性质测试：`wxpay-callback`（120）、`order-race`（63）、`refund-concurrent`（126）；7 个性质测试共 671 断言。
 - 全量：**60/60 套件，367 PASS / 0 FAIL / 0 WARN**。
 - 反向验证：
-  - 关闭微信回调金额校验 → **1 FAIL**；
+  - 关闭微信回调金额不符校验 → **1 FAIL**；金额缺失另有 `Number.isFinite` 与「不等」双保险，关闭单一分支仍安全；
   - 移除支付原子认领谓词 → **1 FAIL**（静态锁）；
+  - 移除取消原子认领谓词 → **21 FAIL**（paid + 卡残留）；
   - 移除退款累计上限 → **10 FAIL**（超退）；
-  - 移除退款乐观锁谓词 → **26 FAIL**（静态锁）。
+  - 移除退款乐观锁谓词（保留占位符）→ **1 FAIL**（静态锁）。
 - 日志：`perf/phase1d-reverse-checks.txt`；业务代码零改动，仅测试/台账/文档。
 
 ## 2026-12-06 · Phase 1B 性能对比
