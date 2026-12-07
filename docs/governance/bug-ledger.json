@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T16:51:48.191Z",
+  "generatedAt": "2026-12-07T03:27:51.208Z",
   "source": "docs/governance/bug-ledger-source.tsv",
   "sourceSha256": "9951b415445e8ec8f33bd8413c5f85443c64cc2df177225c770b78e007408838",
   "sourceKind": "audit-ledger-table-rows",
@@ -12,10 +12,10 @@
     "P0-2",
     "P0-3"
   ],
-  "mappedEntries": 4,
-  "coveredEntries": 1,
+  "mappedEntries": 6,
+  "coveredEntries": 3,
   "partialEntries": 3,
-  "unmappedEntries": 77,
+  "unmappedEntries": 75,
   "note": "uid 为唯一行号；id 在后续审计轮次中被复用，不能作为唯一键。Phase 1A 已映射 4 条（1 covered / 3 partial），其余仍 unmapped。",
   "entries": [
     {
@@ -45,8 +45,12 @@
       "problem": "订单「取消」与「支付」竞态 → 卡与钱双逃逸",
       "legacyStatus": "进行中",
       "invariantCandidate": "I-I1（幂等/并发）",
-      "propertyStatus": "unmapped",
-      "mappingConfidence": "keyword-only"
+      "propertyStatus": "covered",
+      "mappingConfidence": "keyword-only",
+      "propertyTests": [
+        "backend/tests/property/order-race.property.cjs"
+      ],
+      "evidence": "支付/取消两种交错顺序均无卡钱双逃逸；静态锁住支付原子认领与取消事务内重读，移除即 1 FAIL"
     },
     {
       "uid": "BUG-004",
@@ -69,8 +73,12 @@
       "problem": "微信回调不校验金额、可把已退款订单翻回 paid",
       "legacyStatus": "进行中",
       "invariantCandidate": "I-M（资金/财务口径）",
-      "propertyStatus": "unmapped",
-      "mappingConfidence": "keyword-only"
+      "propertyStatus": "covered",
+      "mappingConfidence": "keyword-only",
+      "propertyTests": [
+        "backend/tests/property/wxpay-callback.property.cjs"
+      ],
+      "evidence": "金额缺失/不符不置 paid；refunded/cancelled 迟到回调不翻账；反向关闭金额校验 1 FAIL"
     },
     {
       "uid": "BUG-006",

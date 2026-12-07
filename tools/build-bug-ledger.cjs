@@ -18,6 +18,16 @@ const TSV = path.join(ROOT, 'docs/governance/bug-ledger-source.tsv');
 const OUT = path.join(ROOT, 'docs/governance/bug-ledger.json');
 
 const MAPPINGS = {
+  'BUG-003': {
+    propertyStatus: 'covered',
+    propertyTests: ['backend/tests/property/order-race.property.cjs'],
+    evidence: '支付/取消两种交错顺序均无卡钱双逃逸；静态锁住支付原子认领与取消事务内重读，移除即 1 FAIL',
+  },
+  'BUG-005': {
+    propertyStatus: 'covered',
+    propertyTests: ['backend/tests/property/wxpay-callback.property.cjs'],
+    evidence: '金额缺失/不符不置 paid；refunded/cancelled 迟到回调不翻账；反向关闭金额校验 1 FAIL',
+  },
   'BUG-004': {
     propertyStatus: 'covered',
     propertyTests: ['backend/tests/property/membership-refund.property.cjs'],
