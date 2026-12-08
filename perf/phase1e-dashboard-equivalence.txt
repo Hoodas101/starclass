@@ -1,0 +1,6 @@
+Phase 1E dashboard equivalence check
+- DB: /tmp/dash-equiv/data.db (800 synthetic orders, fixed seed 20261208)
+- Old: worktree at 79912b9, GET /dashboard handler
+- New: worktree at HEAD, same DB, same request
+- Result: JSON deep-equal = true
+- Compared fields: revenue today/week/month/year + deltas, sales month/week/year rankings, oneToOne, itemStats, alerts, today stats.

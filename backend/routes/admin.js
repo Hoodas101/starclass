@@ -65,51 +65,70 @@ const REFUND_TS_SQL = 'COALESCE(NULLIF(last_refunded_at,0), updated_at)';
 const ORDER_BASE_WHERE = "status IN ('paid','refunded') AND order_type != 'refund' AND revenue_excluded = 0";
 
 /** 区间净营收：返回 { amount, count }；count 为落在区间内的成交订单数 */
-function netRevenue(from, to, extraSql = '', params = []) {
-  // Phase 1B：原实现每次调用扫两遍 orders（收入段 + 退款段），看板一次请求调用 8 次
-  // = 16 次扫描。合并为一次条件聚合后只扫一遍，口径不变：
-  //   · 收入段仍按 paid_at 半开区间 [from, to)，count 只数收入段订单；
-  //   · 退款段仍按 REFUND_TS_SQL 且 refunded_amount > 0。
-  const row = db.prepare(`SELECT
-      COALESCE(SUM(CASE WHEN paid_at >= ? AND paid_at < ? THEN payable_amount ELSE 0 END), 0) AS total,
-      COUNT(CASE WHEN paid_at >= ? AND paid_at < ? THEN 1 END) AS cnt,
-      COALESCE(SUM(CASE WHEN refunded_amount > 0
-        AND ${REFUND_TS_SQL} >= ? AND ${REFUND_TS_SQL} < ? THEN refunded_amount ELSE 0 END), 0) AS ref
-    FROM orders WHERE ${ORDER_BASE_WHERE}${extraSql}`)
-    .get(from, to, from, to, from, to, ...params);
-  return { amount: (row?.total || 0) - (row?.ref || 0), count: row?.cnt || 0 };
+/**
+ * Phase 1B/1E：一次扫描计算多个区间的净收入。
+ * 看板原先 9 次 netRevenue = 9 次 orders 扫描；本函数把 8 个通用区间合并成
+ * 一条条件聚合 SQL，1v1 单独一次，共 2 次扫描。口径与单区间完全一致：
+ *   · 收入按 paid_at 半开区间 [from, to)，count 只数收入段订单；
+ *   · 退款按 REFUND_TS_SQL 且 refunded_amount > 0。
+ */
+function netRevenueBatch(ranges, extraSql = '', params = []) {
+  if (!Array.isArray(ranges) || ranges.length === 0) return [];
+  const cols = [];
+  const q = [];
+  ranges.forEach(([from, to], i) => {
+    cols.push(`COALESCE(SUM(CASE WHEN paid_at >= ? AND paid_at < ? THEN payable_amount ELSE 0 END), 0) AS inc_${i}`);
+    cols.push(`COUNT(CASE WHEN paid_at >= ? AND paid_at < ? THEN 1 END) AS cnt_${i}`);
+    cols.push(`COALESCE(SUM(CASE WHEN refunded_amount > 0
+      AND ${REFUND_TS_SQL} >= ? AND ${REFUND_TS_SQL} < ? THEN refunded_amount ELSE 0 END), 0) AS ref_${i}`);
+    q.push(from, to, from, to, from, to);
+  });
+  const row = db.prepare(`SELECT ${cols.join(', ')}
+    FROM orders WHERE ${ORDER_BASE_WHERE}${extraSql}`).get(...q, ...params) || {};
+  return ranges.map((_, i) => ({
+    amount: (row[`inc_${i}`] || 0) - (row[`ref_${i}`] || 0),
+    count: row[`cnt_${i}`] || 0,
+  }));
 }
 
-/** 区间签单人排名：收入段按 paid_at、退款段按退款时间，按签单人合并后可出现负额（净退款） */
-function salesRanking(from, to, extraSql = '', params = []) {
-  // 收入段同样不能排除空签单人：家长自助下单 / 小程序直购的订单 salesperson 为空，
-  // netRevenue 与 finance.js 都把这笔钱算进营收；若排名丢掉它，
-  // Σranking 会比 monthRevenue 少一整截，且差额随自助单量增长。
-  // 两端都用 COALESCE 归一分组键，空桶在下方统一标注「未分配」。
-  const inc = db.prepare(`SELECT COALESCE(TRIM(salesperson), '') AS sp, COALESCE(SUM(payable_amount), 0) AS inc, COUNT(*) AS cnt
-    FROM orders WHERE ${ORDER_BASE_WHERE}
-      AND paid_at >= ? AND paid_at < ?${extraSql}
-    GROUP BY COALESCE(TRIM(salesperson), '')`).all(from, to, ...params);
-  // 退款段不能排除空签单人：退卡产生的 refund_standalone 载体单 salesperson 默认为空，
-  // netRevenue 会扣减它、finance.js 的 byType 把它归入「未分配」；若此处排除，
-  // Σranking 会比 monthRevenue / revenue.amount 多出整笔退款额，三处对不平。
-  // 用 COALESCE 归一分组键，保留空桶（与财务模块「未分配」同口径）。
-  const ref = db.prepare(`SELECT COALESCE(TRIM(salesperson), '') AS sp, COALESCE(SUM(refunded_amount), 0) AS ref
-    FROM orders WHERE ${ORDER_BASE_WHERE} AND refunded_amount > 0
-      AND ${REFUND_TS_SQL} >= ? AND ${REFUND_TS_SQL} < ?${extraSql}
-    GROUP BY COALESCE(TRIM(salesperson), '')`).all(from, to, ...params);
-  const incMap = new Map(inc.map((r) => [r.sp, r]));
-  const refMap = new Map(ref.map((r) => [r.sp, r.ref]));
-  const names = new Set([...incMap.keys(), ...refMap.keys()]);
-  return [...names]
-    .map((sp) => ({
-      // 空桶是「无签单人的退款载体单」，给明确标签，避免前端渲染出空白行
-      salesperson: sp === '' ? '未分配' : sp,
-      amount: (incMap.get(sp)?.inc || 0) - (refMap.get(sp) || 0),
-      count: incMap.get(sp)?.cnt || 0,
+function netRevenue(from, to, extraSql = '', params = []) {
+  const [r] = netRevenueBatch([[from, to]], extraSql, params);
+  return r || { amount: 0, count: 0 };
+}
+
+/**
+ * 多区间签单人排名：一次分组扫描算完月/周/年三档，避免 3 次调用扫 6 遍。
+ * 口径与单区间 salesRanking 一致：收入按 paid_at、退款按 REFUND_TS_SQL，
+ * 空签单人保留为「未分配」桶。
+ */
+function salesRankingBatch(ranges, extraSql = '', params = []) {
+  if (!Array.isArray(ranges) || ranges.length === 0) return [];
+  const cols = [];
+  const q = [];
+  ranges.forEach(([from, to], i) => {
+    cols.push(`COALESCE(SUM(CASE WHEN paid_at >= ? AND paid_at < ? THEN payable_amount ELSE 0 END), 0) AS inc_${i}`);
+    cols.push(`COUNT(CASE WHEN paid_at >= ? AND paid_at < ? THEN 1 END) AS cnt_${i}`);
+    cols.push(`COALESCE(SUM(CASE WHEN refunded_amount > 0
+      AND ${REFUND_TS_SQL} >= ? AND ${REFUND_TS_SQL} < ? THEN refunded_amount ELSE 0 END), 0) AS ref_${i}`);
+    q.push(from, to, from, to, from, to);
+  });
+  const rows = db.prepare(`SELECT COALESCE(TRIM(salesperson), '') AS sp, ${cols.join(', ')}
+    FROM orders WHERE ${ORDER_BASE_WHERE}${extraSql}
+    GROUP BY COALESCE(TRIM(salesperson), '')`).all(...q, ...params);
+  return ranges.map((_, i) => rows
+    .map((r) => ({
+      salesperson: r.sp === '' ? '未分配' : r.sp,
+      amount: (r[`inc_${i}`] || 0) - (r[`ref_${i}`] || 0),
+      count: r[`cnt_${i}`] || 0,
     }))
     .sort((a, b) => b.amount - a.amount)
-    .slice(0, 10);
+    .slice(0, 10));
+}
+
+/** 区间签单人排名：单区间包装，保留给非看板调用方。 */
+function salesRanking(from, to, extraSql = '', params = []) {
+  const [r] = salesRankingBatch([[from, to]], extraSql, params);
+  return r || [];
 }
 
 // 看板「即将到期」统计窗口（天）：取自到期口径单一来源 EXPIRY_WINDOWS 的 7 天档位，
@@ -197,50 +216,67 @@ router.get('/dashboard', dashboardGuard, (req, res) => {
     const todayLate = db.prepare("SELECT COUNT(*) as count FROM attendances WHERE date = ? AND status = 'late'").get(today).count;
     const todayAbsent = db.prepare("SELECT COUNT(*) as count FROM attendances WHERE date = ? AND status = 'absent'").get(today).count;
 
-    // 今日/昨日/本周/上周收入：统一走 netRevenue（收入按支付日、退款按退款日两段相减）。
-    // 旧实现 SUM(payable-refunded) WHERE paid_at 会把跨日退款回溯挂在支付日，退款发生日恒显示 0。
-    const todayRevenue = netRevenue(dayStartMs(today), dayEndMs(today), spSql, spParams).amount;
+    // 今日/昨日/本周/上周/本月/上月/本年/去年收入：统一走 netRevenueBatch。
+    // 口径与单区间 netRevenue 完全一致（收入按支付日、退款按退款日两段相减），
+    // 但 8 个区间合并为一次 orders 扫描，避免看板一次请求扫 8 遍。
     const pct = (cur, prev) => (prev > 0 ? Math.round(((cur - prev) / prev) * 1000) / 10 : null);
 
     // 用 setDate 取昨天而不是减 86400000：夏令时切换日减固定毫秒会偏移到隔天或前天。
     const yd = new Date();
     yd.setDate(yd.getDate() - 1);
     const yesterday = formatDate(yd.getTime());
-    const yesterdayRevenue = netRevenue(dayStartMs(yesterday), dayEndMs(yesterday), spSql, spParams).amount;
 
     // 本周收入（周一为一周起点）
     const dayOfWeek = new Date().getDay();
     const weekStartMs = now() - ((dayOfWeek + 6) % 7) * 86400000;
     const weekStart = formatDate(weekStartMs);
-    const weekRevenue = netRevenue(dayStartMs(weekStart), dayEndMs(today), spSql, spParams).amount;
 
     // 上周收入（周一为一周起点，上周同期）
     const prevWeekStartMs = weekStartMs - 7 * 86400000;
     const prevWeekStart = formatDate(prevWeekStartMs);
     const prevWeekEnd = formatDate(weekStartMs - 86400000);
-    const prevWeekRevenue = netRevenue(dayStartMs(prevWeekStart), dayEndMs(prevWeekEnd), spSql, spParams).amount;
 
-    // 本月 / 上月 / 本年 / 去年净收入：全部复用 netRevenue，口径与财务报表一致，缺一即分叉。
+    // 本月 / 上月 / 本年 / 去年净收入：全部复用同一口径，缺一即分叉。
     const monthStart = today.slice(0, 7); // YYYY-MM
-    const monthRevenue = netRevenue(monthStartMs(monthStart), nextMonthStartMs(monthStart), spSql, spParams).amount;
-
     const prevMonthKey = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1);
     const prevMonthStart = `${prevMonthKey.getFullYear()}-${String(prevMonthKey.getMonth() + 1).padStart(2, '0')}`;
-    const prevMonthRevenue = netRevenue(monthStartMs(prevMonthStart), nextMonthStartMs(prevMonthStart), spSql, spParams).amount;
 
     // 年收入带闭区间上界，未来日期的订单不再混入（旧实现只有 paid_at >= ?）。
     const _yKey = today.slice(0, 4);
     const _yStart = yearStartMs(_yKey);
     const _yEnd = yearStartMs(String(Number(_yKey) + 1));
     const prevYear = String(Number(_yKey) - 1);
-    const yearRevenue = netRevenue(_yStart, _yEnd, spSql, spParams).amount;
-    const prevYearRevenue = netRevenue(yearStartMs(prevYear), _yStart, spSql, spParams).amount;
 
-    // 签单人排名：收入段按支付日、退款段按退款日，三档粒度共用 salesRanking。
+    const [
+      todayStat, yesterdayStat, weekStat, prevWeekStat,
+      monthStat, prevMonthStat, yearStat, prevYearStat,
+    ] = netRevenueBatch([
+      [dayStartMs(today), dayEndMs(today)],
+      [dayStartMs(yesterday), dayEndMs(yesterday)],
+      [dayStartMs(weekStart), dayEndMs(today)],
+      [dayStartMs(prevWeekStart), dayEndMs(prevWeekEnd)],
+      [monthStartMs(monthStart), nextMonthStartMs(monthStart)],
+      [monthStartMs(prevMonthStart), nextMonthStartMs(prevMonthStart)],
+      [_yStart, _yEnd],
+      [yearStartMs(prevYear), _yStart],
+    ], spSql, spParams);
+
+    const todayRevenue = todayStat.amount;
+    const yesterdayRevenue = yesterdayStat.amount;
+    const weekRevenue = weekStat.amount;
+    const prevWeekRevenue = prevWeekStat.amount;
+    const monthRevenue = monthStat.amount;
+    const prevMonthRevenue = prevMonthStat.amount;
+    const yearRevenue = yearStat.amount;
+    const prevYearRevenue = prevYearStat.amount;
+
+    // 签单人排名：收入段按支付日、退款段按退款日，三档粒度一次分组扫描完成。
     // 旧实现把退款挂在支付月，跨月退款不会从该月业绩中扣减；年榜还缺上界，未来单会混入。
-    const monthSales = salesRanking(monthStartMs(monthStart), nextMonthStartMs(monthStart), spSql, spParams);
-    const weekSales = salesRanking(dayStartMs(weekStart), dayEndMs(today), spSql, spParams);
-    const yearSales = salesRanking(_yStart, _yEnd, spSql, spParams);
+    const [monthSales, weekSales, yearSales] = salesRankingBatch([
+      [monthStartMs(monthStart), nextMonthStartMs(monthStart)],
+      [dayStartMs(weekStart), dayEndMs(today)],
+      [_yStart, _yEnd],
+    ], spSql, spParams);
 
     // 1v1 销售金额：同样按两段式冲减，退款发生月不再恒为 0。
     const oneToOneStat = netRevenue(

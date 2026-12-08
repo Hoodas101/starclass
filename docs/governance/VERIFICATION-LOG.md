@@ -27,6 +27,13 @@
 - 日志：`perf/phase1a-reverse-checks.txt`；每次反向改动后均已恢复，`git diff` 为空。
 - 说明：`refund-clamp` 只移除单层夹取仍安全（防御性双层夹取）；必须两层同时移除才变红，这是预期行为。
 
+## 2026-12-08 · Phase 1E 看板聚合（v1.0.11）
+
+- 同环境 2,000 学员：`dashboard` 12.78ms → **7.86ms**（基线 15.12ms，约 1.9x）。
+- `netRevenue` 9 次扫描 → 2 次；`salesRanking` 6 次扫描 → 1 次。
+- 后端 **60/60 套件，367 PASS**；看板专项 29/29、指标一致性 24/24；前端 124 PASS + build。
+- 数据：`perf/phase1e-api-*.json`；详见 `PHASE1E-DASHBOARD.md`。
+
 ## 2026-12-07 · Phase 1D 三条资金高风险
 
 - 新增 3 个性质测试：`wxpay-callback`（120）、`order-race`（63）、`refund-concurrent`（126）；7 个性质测试共 671 断言。
