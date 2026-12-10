@@ -3,12 +3,14 @@
 [![CI](https://github.com/Hoodas101/starclass/actions/workflows/ci.yml/badge.svg)](https://github.com/Hoodas101/starclass/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**一套自托管的教务系统**：招生 · 排课 · 考勤 · 家校沟通 · 续费 · 薪资，全在一个后台里。
-**零云依赖**，数据 100% 留在机构自己的机器上，一条命令跑起来。
+**开源、可自托管的机构教务与经营系统**：招生线索 · 排课 · 点名考勤 · 学员会员卡 · 订单收款 · 家校沟通 · 教练薪资，全在一个清爽的后台里。
 
-[中文](#快速开始) · [English](#english)
+[快速开始](#快速开始) · [功能一览](#功能一览) · [界面预览](#界面预览) · [文档中心](docs/README.md) · [English](#english)
 
-> 对比 SaaS（同类 ¥499–2,099 / 年）：一次部署、不限学员、数据归己，员工离职也带不走。
+> **为什么选择星课？**
+> - **零年费、不限学员**：同类 SaaS 通常 ¥499–2,099 / 年，星课一次部署终身免费，无人数与门店限制。
+> - **数据 100% 归己**：单文件 SQLite 数据库，零云依赖，员工离职带不走客户与账目。
+> - **开箱即用**：1 核 2G 服务器或一台普通电脑即可长期运行，支持浅色 / 深色 / 跟随系统三档主题。
 
 ---
 
@@ -38,15 +40,18 @@ SEED_DEMO_DATA=1 bash deploy.sh    # 先看效果：额外灌入演示数据
 | 🖥️ 管理后台 | <http://localhost:3001> |
 | ⚙️ 后端 API | <http://localhost:3001/api>（健康检查 `/api/health`） |
 
-> 上线前请修改默认密码（系统设置 → 账号安全）；方式 B/C 的管理员为随机口令，以脚本输出为准。
+> **免 Git 安装**：也可直接前往仓库右侧 **Releases** 下载最新压缩包（已内置构建好的前端产物），解压后运行 `bash deploy.sh` 即可启动。
+
+> **安全提示**：正式上线前请在「系统设置 → 账号安全」修改初始密码；未灌演示数据时管理员为强随机口令，以部署脚本输出为准。
 
 ### 常用命令
 
 ```bash
-bash deploy.sh        # 一键部署 / 重新部署（已有数据不受影响）
-bash start-all.sh     # 日常启动     bash stop-all.sh   # 停止
-npm test              # 后端全量回归（35 套件 · 362 项断言，隔离测试库）
-npm run smoke         # 冒烟测试（需服务运行中）
+bash deploy.sh             # 一键部署 / 平滑升级（已有数据不受影响）
+bash start-all.sh          # 日常启动       bash stop-all.sh   # 停止
+npm test                   # 后端全量回归（61 套件 · 367 项断言，隔离测试库）
+cd web-admin && npm test   # 前端 5 套自动化门禁（表格 / 导出 / 静态安全 / 权限 / API）
+npm run smoke              # 冒烟测试（需服务运行中）
 ```
 
 ---
@@ -94,7 +99,7 @@ npm run smoke         # 冒烟测试（需服务运行中）
 | 后端 | Node.js + Express + better-sqlite3 | `backend/` |
 | Web 管理端 | Vue3 + Element Plus + ECharts + Vite | `web-admin/` |
 
-> **质量**：36 套自动化回归（支付幂等 / 退款回收 / 跨角色越权 / 审计留痕 / 口径一致性），CI 在 Node 18 / 20 / 22 全绿。改代码后跑 `npm test` 即可复现。
+> **质量**：后端 **61 套自动化回归（367 项断言）** + 前端 **5 套自动化门禁**（支付幂等 / 退款回收 / 跨角色越权 / 资金不变量 / CSP 校验），CI 在 Node 18 / 20 / 22 全绿。改代码后跑 `npm test` 即可复现。
 
 > **接口约定**：所有接口统一返回 `{ code, data, message }`，`code === 0` 为成功；**业务校验失败以 `body.code` 为准**（HTTP 状态仍为 200），仅限流（429）、鉴权（401/403）与未捕获异常（500）返回真实状态码。对接第三方（含小程序）时请按 `body.code` 判定成败。
 
@@ -133,7 +138,7 @@ tail -50 backend.log && curl localhost:3001/api/health         # 日志 / 健康
 ```
 
 7×24 运行建议 pm2 守护：`npm i -g pm2 && cd backend && pm2 start server.js --name starclass && pm2 save`。
-公网部署（域名 / HTTPS）完整步骤见 [`部署上线说明.md`](部署上线说明.md)。
+公网部署（域名 / HTTPS）完整步骤见 [`docs/部署上线说明.md`](docs/部署上线说明.md)。
 
 ---
 
@@ -143,35 +148,37 @@ tail -50 backend.log && curl localhost:3001/api/health         # 日志 / 健康
 |---|---|
 | Node 版本？ | **>= 18**（推荐 20 / 22） |
 | 依赖编译失败？ | macOS `xcode-select --install`；Linux `apt install build-essential python3` |
-| 端口被占用？ | `bash stop-all.sh`；或 `export PORT=3002 && bash start-all.sh` |
-| 忘记管理员密码？ | `node backend/db/create-admin.js`（切勿用 `npm run seed`，它会清空业务数据） |
+| 端口被占用？ | `bash stop-all.sh`；或 `PORT=3002 bash start-all.sh` |
+| 忘记管理员密码？ | `node backend/db/create-admin.js`（**切勿用 `npm run seed`，它会清空演示库**） |
 | 换机 / 迁移？ | `bash tools/backup.sh` 生成快照，连同 `backend/uploads/` 一起拷走 |
-| 不配小程序能用吗？ | 能，Web 后台全功能可用；小程序为付费扩展 |
+| 不配小程序能用吗？ | 能，Web 后台全功能可用；小程序为可选扩展 |
 
-完整排障见 [`docs/常见问题FAQ.md`](docs/常见问题FAQ.md)，各角色操作见 [`使用手册.md`](使用手册.md)。
+完整排障见 [`docs/常见问题FAQ.md`](docs/常见问题FAQ.md)，各角色操作见 [`docs/使用手册.md`](docs/使用手册.md)。
 
 ---
 
-## 文档
+## 文档中心
+
+全部文档已统一归档至 [`docs/`](docs/README.md)：
 
 | 文档 | 内容 |
 |---|---|
-| [`使用手册.md`](使用手册.md) | 各角色日常操作（招生 → 排课 → 考勤 → 续费） |
+| [`docs/使用手册.md`](docs/使用手册.md) | 各角色日常操作（招生 → 排课 → 考勤 → 续费） |
 | [`docs/常见问题FAQ.md`](docs/常见问题FAQ.md) | 安装 / 使用 / 迁移 / 排障 |
-| [`部署上线说明.md`](部署上线说明.md) | 公网部署、HTTPS、数据备份 |
+| [`docs/部署上线说明.md`](docs/部署上线说明.md) | 公网部署、HTTPS、数据备份 |
 | [`deploy/README.md`](deploy/README.md) | Docker 一键部署 |
-| [`TEST-GUIDE.md`](TEST-GUIDE.md) | 回归门禁 |
-| [`DESIGN.md`](DESIGN.md) | 设计系统规范（色彩 / 字体 / 组件） |
+| [`docs/TEST-GUIDE.md`](docs/TEST-GUIDE.md) | 自动化回归测试与验收指南 |
+| [`docs/DESIGN.md`](docs/DESIGN.md) | 设计系统规范（色彩 / 字体 / 组件） |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) | 贡献 / 安全 / 版本记录 |
 
 ---
 
-## 安全
+## 安全与性能
 
-- JWT 鉴权 + 角色门控，家长 / 教练 / 管理员数据严格隔离
-- 密码 bcrypt 存储；资金操作（订单 / 积分 / 退款 / 审批）全部事务化
-- `JWT_SECRET` 未配置时自动生成随机密钥并持久化，绝无硬编码默认值
-- 登录限流 100 次 / 15 分钟，全局限流 600 次 / 分钟（仅计 `/api/*`）
+- JWT `token_version` 实时吊销 + 角色/细粒度权限门控，家长 / 教练 / 销售 / 管理员严格隔离
+- 密码 bcrypt 存储；资金操作（订单 / 积分 / 退款 / 审批）全部事务串行化并记录审计日志
+- 未配置密钥时自动生成随机密钥并持久化，绝无硬编码默认值
+- 内置 CSP + `Permissions-Policy` 安全头、Gzip 动态压缩、分级限流（含 IP 洪水驱逐上限）
 - 每日自动备份，Web 端支持一键下载
 
 ---
