@@ -3,107 +3,58 @@
 [![CI](https://github.com/Hoodas101/starclass/actions/workflows/ci.yml/badge.svg)](https://github.com/Hoodas101/starclass/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**开源、可自托管的机构教务与经营系统**：招生线索 · 排课 · 点名考勤 · 学员会员卡 · 订单收款 · 家校沟通 · 教练薪资，全在一个清爽的后台里。
+**开源、可自托管的机构教务与经营系统**：招生线索、排课、点名考勤、学员会员卡、订单收款、家校沟通、教练薪资，全在一个后台里完成。
 
-[快速开始](#快速开始) · [功能一览](#功能一览) · [界面预览](#界面预览) · [文档中心](docs/README.md) · [English](#english)
+[快速开始](#快速开始) · [功能一览](#功能一览) · [界面预览](#界面预览) · [文档中心](#文档中心) · [English](#english)
 
 > **为什么选择星课？**
-> - **零年费、不限学员**：同类 SaaS 通常 ¥499–2,099 / 年，星课一次部署终身免费，无人数与门店限制。
-> - **数据 100% 归己**：单文件 SQLite 数据库，零云依赖，员工离职带不走客户与账目。
-> - **开箱即用**：1 核 2G 服务器或一台普通电脑即可长期运行，支持浅色 / 深色 / 跟随系统三档主题。
+> - **零年费、不限规模**：同类 SaaS 通常 ¥499–2,099/年，星课一次部署终身免费，不限学员数与门店数。
+> - **数据 100% 归己**：单文件 SQLite 数据库，无云依赖、无独立数据库运维，员工离职带不走客户与账目。
+> - **低门槛运行**：一台普通电脑或 1 核 2G 服务器即可长期稳定运行。
 
 ---
 
 ## 快速开始
 
+### 1. 本机 30 秒体验
+
+需要 Node.js >= 18（推荐 20 / 22）。没有 Git 也可以直接从右侧 [**Releases**](../../releases/latest) 下载内置前端构建产物的压缩包，解压后执行下方命令：
+
 ```bash
 git clone https://github.com/Hoodas101/starclass.git && cd starclass
 
-bash deploy.sh                     # 正式使用：只建一个管理员，随机口令仅在终端打印一次
-SEED_DEMO_DATA=1 bash deploy.sh    # 先看效果：额外灌入演示数据
+bash deploy.sh                     # 正式使用：仅建 1 个管理员，随机口令在终端打印一次
+SEED_DEMO_DATA=1 bash deploy.sh    # 先看效果：额外灌入演示数据（账号 13800000001 / 123456）
 ```
 
-打开 <http://localhost:3001> 即可。演示账号 `13800000001` / `123456`（仅灌演示数据时存在）。
+启动后访问 **<http://localhost:3001>**（后端 API 位于 `/api`，健康检查 `/api/health`）。部署脚本还会自动在桌面生成「星课 StarClass」快捷入口，双击即可启动并打开。
 
-> 部署完成后，**桌面会自动生成「星课 StarClass」入口**（macOS 为 `.app`、Linux 为 `.desktop`、Windows 为 `.url`），双击即可进入——服务未运行时会自动拉起。
+> **安全提示**：正式上线前请在「系统设置 → 账号安全」修改初始密码。
 
-**部署到云服务器（Docker + 自动 HTTPS）**
+### 2. 云服务器部署（Docker + 自动 HTTPS）
 
 ```bash
-./deploy/deploy.sh --host app.yourdomain.com   # 内网用 --no-https
+./deploy/deploy.sh --host app.yourdomain.com   # 内网环境改用 --no-https
 ```
 
-单容器交付（API + 后台同端口），SQLite 存于数据卷、跨升级保留。也可在 GitHub Actions 点 **Deploy → Run workflow** 全自动部署，详见 [`deploy/README.md`](deploy/README.md)。
-
-| 服务 | 地址 |
-|---|---|
-| 🖥️ 管理后台 | <http://localhost:3001> |
-| ⚙️ 后端 API | <http://localhost:3001/api>（健康检查 `/api/health`） |
-
-> **免 Git 安装**：也可直接前往仓库右侧 **Releases** 下载最新压缩包（已内置构建好的前端产物），解压后运行 `bash deploy.sh` 即可启动。
-
-> **安全提示**：正式上线前请在「系统设置 → 账号安全」修改初始密码；未灌演示数据时管理员为强随机口令，以部署脚本输出为准。
-
-### 常用命令
-
-```bash
-bash deploy.sh             # 一键部署 / 平滑升级（已有数据不受影响）
-bash start-all.sh          # 日常启动       bash stop-all.sh   # 停止
-npm test                   # 后端全量回归（61 套件 · 367 项断言，隔离测试库）
-cd web-admin && npm test   # 前端 5 套自动化门禁（表格 / 导出 / 静态安全 / 权限 / API）
-npm run smoke              # 冒烟测试（需服务运行中）
-```
+单容器交付（API + 管理后台同端口），SQLite 数据存入数据卷、跨升级自动保留。也支持在 GitHub Actions 中点击 **Deploy → Run workflow** 自动部署，详见 [`deploy/README.md`](deploy/README.md)。
 
 ---
 
 ## 功能一览
 
-| 模块 | 能力 |
+| 模块 | 核心能力 |
 |---|---|
 | 📊 数据看板 | 收入趋势、签单排名、到场率、续期预警 |
-| 🗓️ 排课 | 周视图 / 列表、重复规则、冲突检测、公开报名、补课 / 调课 |
-| ✅ 考勤 | 一键点名、签到统计、缺席自动通知、迟到计积分 |
-| 👥 成员 | 学员 / 家长档案、会员卡暂停恢复、多孩绑定、续费提醒 |
+| 🗓️ 排课管理 | 周视图 / 列表、重复排课、冲突检测、公开报名、补课与调课 |
+| ✅ 考勤点名 | 一键点名、签到统计、缺席自动通知、迟到扣/计积分 |
+| 👥 学员档案 | 学员与家长档案、多孩绑定、会员卡暂停/恢复、续费提醒 |
 | 💬 家校沟通 | 站内通知、反馈回复、教练课后点评 |
-| 💰 销售 | 开卡自动激活权益、批量导入、自定义退费、财务汇总 |
-| 🧾 薪资 | 课时 / 人头 / 混合计费，规则可视化配置 |
-| ⚙️ 可定制 | 全站称呼替换、表格字段配置、积分 / 退费 / 请假规则可配 |
-| 🌗 界面 | 深色 / 浅色 / 跟随系统 |
+| 💰 销售与财务 | 开卡自动激活权益、批量导入、自定义退费、财务汇总 |
+| 🧾 教练薪资 | 按课时 / 人头 / 混合计费，规则可视化配置 |
+| ⚙️ 灵活定制 | 全站称呼替换（老师/教练、学员/会员）、表格列配置、浅色/深色/跟随系统主题 |
 
-**可选付费扩展**：家长 / 教练 / 管理三端微信小程序（41 页）不随本仓库发布，后端 API 已预留微信登录、支付与订阅消息能力，购买部署授权后对接即可。
-
-> 咨询与合作：在本仓库 [Issues](https://github.com/Hoodas101/starclass/issues) 留言（中文即可）。
-
----
-
-## 技术架构
-
-```
-┌──────────────────────────────────────────────┐
-│  Web 管理后台  Vue3 + Element Plus + Vite     │
-│  8 个主路由 + 5 个工作台 · 深色模式            │
-└───────────────────┬──────────────────────────┘
-                    │ 同端口静态托管（:3001 单入口）
-┌───────────────────▼──────────────────────────┐
-│  Express 后端（Node.js）                      │
-│  JWT 鉴权 · bcrypt · 角色门控 · 限流           │
-│  自动备份 · 幂等迁移系统                       │
-├──────────────────────────────────────────────┤
-│  SQLite（better-sqlite3, WAL）· 单文件数据库   │
-└──────────────────────────────────────────────┘
-        （可选：三端小程序经 HTTPS + Bearer Token 对接）
-```
-
-| 端 | 技术栈 | 目录 |
-|---|---|---|
-| 后端 | Node.js + Express + better-sqlite3 | `backend/` |
-| Web 管理端 | Vue3 + Element Plus + ECharts + Vite | `web-admin/` |
-
-> **质量**：后端 **61 套自动化回归（367 项断言）** + 前端 **5 套自动化门禁**（支付幂等 / 退款回收 / 跨角色越权 / 资金不变量 / CSP 校验），CI 在 Node 18 / 20 / 22 全绿。改代码后跑 `npm test` 即可复现。
-
-> **接口约定**：所有接口统一返回 `{ code, data, message }`，`code === 0` 为成功；**业务校验失败以 `body.code` 为准**（HTTP 状态仍为 200），仅限流（429）、鉴权（401/403）与未捕获异常（500）返回真实状态码。对接第三方（含小程序）时请按 `body.code` 判定成败。
-
-**运行成本为零**：无云服务、无独立数据库、无消息队列，1 核 2G 服务器或一台旧笔记本即可长期运行。
+**可选商业扩展**：家长 / 教练 / 管理三端微信小程序（41 页）不随本仓库开源；后端 API 已预留微信登录、支付与订阅消息接口，购买部署授权后即可对接。咨询请在 [Issues](https://github.com/Hoodas101/starclass/issues) 留言（中文即可）。
 
 ---
 
@@ -129,89 +80,89 @@ npm run smoke              # 冒烟测试（需服务运行中）
 
 ---
 
-## 运维
+## 技术与安全
+
+| 层级 | 技术栈与说明 | 目录 |
+|---|---|---|
+| Web 后台 | Vue 3 + Element Plus + ECharts + Vite，由后端同端口（`:3001`）静态托管 | `web-admin/` |
+| 后端服务 | Node.js + Express + better-sqlite3（WAL 模式），内置幂等迁移与每日自动备份 | `backend/` |
+| 自动化测试 | 后端 **61 套回归测试（367 项断言）** + 前端 **5 套门禁**，Node 18 / 20 / 22 CI 全绿 | `npm test` |
+
+- **安全机制**：JWT `token_version` 实时吊销、角色与细粒度权限隔离、bcrypt 密码存储、资金操作事务串行化与审计日志；未配置密钥时自动生成并持久化随机密钥；内置 CSP 安全头、Gzip 压缩与分级限流。
+- **接口约定**：所有接口统一返回 `{ code, data, message }`，`code === 0` 为成功。业务校验失败以 `body.code` 为准（HTTP 状态码为 200），仅限流（429）、鉴权（401/403）和未捕获异常（500）返回对应 HTTP 状态码。
+
+---
+
+## 日常运维与常用命令
 
 ```bash
-sqlite3 backend/db/data.db ".backup 'backup-$(date +%F).db'"   # 备份（Web 端也可一键下载）
-git pull && bash deploy.sh                                     # 升级（不动数据）
-tail -50 backend.log && curl localhost:3001/api/health         # 日志 / 健康检查
+bash start-all.sh              # 日常启动
+bash stop-all.sh               # 停止服务
+git pull && bash deploy.sh     # 平滑升级（不影响已有数据）
+tail -50 backend.log           # 查看运行日志
+
+npm test                       # 后端全量回归（隔离测试库）
+cd web-admin && npm test       # 前端自动化门禁
+npm run smoke                  # 冒烟测试（需服务运行中）
 ```
 
-7×24 运行建议 pm2 守护：`npm i -g pm2 && cd backend && pm2 start server.js --name starclass && pm2 save`。
-公网部署（域名 / HTTPS）完整步骤见 [`docs/部署上线说明.md`](docs/部署上线说明.md)。
+- **数据备份**：Web 后台支持一键下载备份，也可执行 `sqlite3 backend/db/data.db ".backup 'backup-$(date +%F).db'"`。
+- **7×24 守护**：推荐使用 pm2：`npm i -g pm2 && cd backend && pm2 start server.js --name starclass && pm2 save`。
 
 ---
 
 ## 常见问题
 
-| 问题 | 答案 |
+| 问题 | 解决方法 |
 |---|---|
-| Node 版本？ | **>= 18**（推荐 20 / 22） |
-| 依赖编译失败？ | macOS `xcode-select --install`；Linux `apt install build-essential python3` |
-| 端口被占用？ | `bash stop-all.sh`；或 `PORT=3002 bash start-all.sh` |
-| 忘记管理员密码？ | `node backend/db/create-admin.js`（**切勿用 `npm run seed`，它会清空演示库**） |
-| 换机 / 迁移？ | `bash tools/backup.sh` 生成快照，连同 `backend/uploads/` 一起拷走 |
-| 不配小程序能用吗？ | 能，Web 后台全功能可用；小程序为可选扩展 |
-
-完整排障见 [`docs/常见问题FAQ.md`](docs/常见问题FAQ.md)，各角色操作见 [`docs/使用手册.md`](docs/使用手册.md)。
+| 依赖编译失败？ | macOS 执行 `xcode-select --install`；Linux 执行 `apt install build-essential python3` |
+| 端口被占用？ | 先运行 `bash stop-all.sh`，或指定端口 `PORT=3002 bash start-all.sh` |
+| 忘记管理员密码？ | 运行 `node backend/db/create-admin.js` 重置（**切勿运行 `npm run seed`，会清空演示库**） |
+| 换机迁移数据？ | 运行 `bash tools/backup.sh` 生成快照，连同 `backend/uploads/` 一起拷走 |
+| 不买小程序能用吗？ | 可以，Web 后台包含全部核心功能，小程序仅作移动端可选扩展 |
 
 ---
 
 ## 文档中心
 
-全部文档已统一归档至 [`docs/`](docs/README.md)：
-
 | 文档 | 内容 |
 |---|---|
-| [`docs/使用手册.md`](docs/使用手册.md) | 各角色日常操作（招生 → 排课 → 考勤 → 续费） |
-| [`docs/常见问题FAQ.md`](docs/常见问题FAQ.md) | 安装 / 使用 / 迁移 / 排障 |
-| [`docs/部署上线说明.md`](docs/部署上线说明.md) | 公网部署、HTTPS、数据备份 |
-| [`deploy/README.md`](deploy/README.md) | Docker 一键部署 |
-| [`docs/TEST-GUIDE.md`](docs/TEST-GUIDE.md) | 自动化回归测试与验收指南 |
-| [`docs/DESIGN.md`](docs/DESIGN.md) | 设计系统规范（色彩 / 字体 / 组件） |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) | 贡献 / 安全 / 版本记录 |
+| [`docs/使用手册.md`](docs/使用手册.md) | 各角色日常操作流程（招生 → 排课 → 考勤 → 续费） |
+| [`docs/常见问题FAQ.md`](docs/常见问题FAQ.md) | 安装、使用、迁移与排障大全 |
+| [`docs/部署上线说明.md`](docs/部署上线说明.md) | 公网部署、域名 HTTPS 与数据备份 |
+| [`deploy/README.md`](deploy/README.md) | Docker 一键部署指南 |
+| [`docs/TEST-GUIDE.md`](docs/TEST-GUIDE.md) | 自动化回归测试与验收说明 |
+| [`docs/DESIGN.md`](docs/DESIGN.md) | 设计规范（色彩、字体与组件） |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) | 贡献指南、安全策略与版本记录 |
 
 ---
 
-## 安全与性能
+## 打赏支持
 
-- JWT `token_version` 实时吊销 + 角色/细粒度权限门控，家长 / 教练 / 销售 / 管理员严格隔离
-- 密码 bcrypt 存储；资金操作（订单 / 积分 / 退款 / 审批）全部事务串行化并记录审计日志
-- 未配置密钥时自动生成随机密钥并持久化，绝无硬编码默认值
-- 内置 CSP + `Permissions-Policy` 安全头、Gzip 动态压缩、分级限流（含 IP 洪水驱逐上限）
-- 每日自动备份，Web 端支持一键下载
-
----
-
-## 打赏
-
-如果这个项目帮到了你，欢迎请作者喝杯咖啡。
+如果星课帮到了你，点个 Star、提个 Issue，或者请作者喝杯咖啡都是很大的支持：
 
 <p align="center">
   <img src="docs/donate-wechat.png" alt="微信打赏" width="200">&nbsp;&nbsp;
   <img src="docs/donate-alipay.jpg" alt="支付宝打赏" width="200">
 </p>
 
-海外可用 [GitHub Sponsors](https://github.com/sponsors/Hoodas101)。点个 Star 或提 Issue，帮助同样大。
+海外朋友可通过 [GitHub Sponsors](https://github.com/sponsors/Hoodas101) 赞助。
 
 ---
 
 ## English
 
-**StarClass** is a self-hosted management system for small training & fitness studios — enrollment, scheduling, attendance, parent communication, renewals, points and payroll in one app. A Vue 3 admin console over an Express API, with all data in a single SQLite file. No cloud, no subscription, your data stays yours.
+**StarClass** is a free, self-hosted management system for training and fitness studios — covering leads, class scheduling, attendance, memberships, orders, parent communication, and instructor payroll in one app. Built with Vue 3, Express, and a single-file SQLite database (no cloud dependencies, no annual fees).
 
 ```bash
 git clone https://github.com/Hoodas101/starclass.git && cd starclass
-SEED_DEMO_DATA=1 bash deploy.sh   # deps + demo data + build + start
+SEED_DEMO_DATA=1 bash deploy.sh   # installs deps, seeds demo data, builds & starts
 ```
 
-Open <http://localhost:3001> — demo admin `13800000001` / `123456`.
-Without `SEED_DEMO_DATA=1` the script creates one admin with a **random password printed once**.
-Public server: `./deploy/deploy.sh --host app.yourdomain.com` (Docker, auto HTTPS).
-The admin UI and docs are in Chinese.
+Open <http://localhost:3001> (demo login: `13800000001` / `123456`). For production without demo data, run `bash deploy.sh` (prints a one-time random admin password) or deploy via Docker with `./deploy/deploy.sh --host app.yourdomain.com`. The UI and docs are currently in Chinese.
 
 ---
 
 ## License
 
-MIT
+[MIT](LICENSE)
