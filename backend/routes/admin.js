@@ -6,7 +6,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-const { success, fail, safeFail, generateId, getOpenId, getActor, recordAudit, formatDate, now, hashPassword, resolvePerms, hasPerm, getReqUser, attendanceRate, isAdminReq, escapeLike } = require('../utils');
+const { success, fail, safeFail, generateId, getOpenId, getActor, recordAudit, formatDate, dayStartMs, dayEndMs, monthStartMs, nextMonthStartMs, yearStartMs, now, hashPassword, resolvePerms, hasPerm, getReqUser, attendanceRate, isAdminReq, escapeLike } = require('../utils');
 // 订单明细解析：导出 / 退卡 / 财务报表共用同一实现（此前各自复制，口径已分叉）
 const { parseItems, itemQuantity, itemLineTotal } = require('../utils/items');
 // 员工默认口令的唯一定义处（登录/改密/强制拦截共用，避免多处硬编码分叉）
@@ -27,12 +27,6 @@ const { scanDirtyData, applyCleanup } = require('../utils/data-health');
 // 否则会出现「预警清单列出、提醒却从不发出」的口径分裂（详见 utils/renewal.js 头注释）。
 const { EXPIRY_WINDOWS, buildExpiringWhere } = require('../utils/renewal');
 
-// E3：把 date(paid_at/1000,'unixepoch','localtime') 这类表达式谓词改写为 paid_at 的毫秒区间比较。
-// 函数包裹的列用不上索引 → 看板每次调用对 orders 全表扫描 13 次；016 迁移建的 idx_orders_paid_at
-// 只有在裸列比较（paid_at >= ? AND paid_at < ?）下才会被选中。
-// paid_at 存的是 epoch 毫秒整数；区间一律取半开 [start, end)，与原来的 date(...) >= 'D' / <= 'D' 等价。
-const dayStartMs = (d) => new Date(`${d}T00:00:00`).getTime();        // 'YYYY-MM-DD' 当日 00:00 本地
-
 /**
  * P2-13：只读端点的员工身份校验。
  * 此前 /staff-options、/classrooms、/courses 没有任何鉴权：未登录即可拉到
@@ -47,14 +41,6 @@ function requireStaffRead(req, res) {
   }
   return true;
 }
-const dayEndMs = (d) => dayStartMs(d) + 86400000;                      // 次日 00:00（开区间上界）
-const monthStartMs = (ym) => new Date(`${ym}-01T00:00:00`).getTime();  // 'YYYY-MM' 当月 1 日 00:00
-const nextMonthStartMs = (ym) => {
-  const [y, m] = ym.split('-').map(Number);
-  const nm = m === 12 ? 1 : m + 1;
-  return new Date(`${m === 12 ? y + 1 : y}-${String(nm).padStart(2, '0')}-01T00:00:00`).getTime();
-};
-const yearStartMs = (y) => new Date(`${y}-01-01T00:00:00`).getTime();
 
 // ── 跨期营收口径单一来源 ───────────────────────────────────────────────
 // 收入按 paid_at 归属，退款按「最后一次退款发生时间」归属，两段各自落区间后再相减。
@@ -116,6 +102,7 @@ function salesRankingBatch(ranges, extraSql = '', params = []) {
     FROM orders WHERE ${ORDER_BASE_WHERE}${extraSql}
     GROUP BY COALESCE(TRIM(salesperson), '')`).all(...q, ...params);
   return ranges.map((_, i) => rows
+    .filter((r) => (r[`inc_${i}`] || 0) !== 0 || (r[`ref_${i}`] || 0) !== 0 || (r[`cnt_${i}`] || 0) !== 0)
     .map((r) => ({
       salesperson: r.sp === '' ? '未分配' : r.sp,
       amount: (r[`inc_${i}`] || 0) - (r[`ref_${i}`] || 0),
@@ -221,14 +208,14 @@ router.get('/dashboard', dashboardGuard, (req, res) => {
     // 但 8 个区间合并为一次 orders 扫描，避免看板一次请求扫 8 遍。
     const pct = (cur, prev) => (prev > 0 ? Math.round(((cur - prev) / prev) * 1000) / 10 : null);
 
-    // 用 setDate 取昨天而不是减 86400000：夏令时切换日减固定毫秒会偏移到隔天或前天。
-    const yd = new Date();
-    yd.setDate(yd.getDate() - 1);
-    const yesterday = formatDate(yd.getTime());
+    // 固定按东八区（UTC+8，无夏令时）推导昨日/本周/上周/上月边界，避免跨时区部署偏移
+    const shNow = new Date(currentTime + 8 * 3600000);
+    const todayStart = dayStartMs(today);
+    const yesterday = formatDate(todayStart - 86400000);
 
     // 本周收入（周一为一周起点）
-    const dayOfWeek = new Date().getDay();
-    const weekStartMs = now() - ((dayOfWeek + 6) % 7) * 86400000;
+    const dayOfWeek = shNow.getUTCDay();
+    const weekStartMs = todayStart - ((dayOfWeek + 6) % 7) * 86400000;
     const weekStart = formatDate(weekStartMs);
 
     // 上周收入（周一为一周起点，上周同期）
@@ -238,8 +225,9 @@ router.get('/dashboard', dashboardGuard, (req, res) => {
 
     // 本月 / 上月 / 本年 / 去年净收入：全部复用同一口径，缺一即分叉。
     const monthStart = today.slice(0, 7); // YYYY-MM
-    const prevMonthKey = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1);
-    const prevMonthStart = `${prevMonthKey.getFullYear()}-${String(prevMonthKey.getMonth() + 1).padStart(2, '0')}`;
+    const shY = shNow.getUTCFullYear();
+    const shM = shNow.getUTCMonth();
+    const prevMonthStart = shM === 0 ? `${shY - 1}-12` : `${shY}-${String(shM).padStart(2, '0')}`;
 
     // 年收入带闭区间上界，未来日期的订单不再混入（旧实现只有 paid_at >= ?）。
     const _yKey = today.slice(0, 4);
@@ -566,11 +554,13 @@ router.get('/charts', dashboardGuard, (req, res) => {
     // 到场趋势支持按周期查询：week=近7天，month=近30天（默认 week，与看板“本周/本月”切换联动）
     const period = req.query.period === 'month' ? 'month' : 'week';
     const attDays = period === 'month' ? 29 : 6;
-    // 日期轴（本地日期字符串，与 SQL 侧 date(...,'localtime') 同口径）
+    // 日期轴（东八区日期字符串，与 SQL 侧 date(...,'+8 hours') 同口径）
     const dayList = [];
+    const chartsNow = Date.now();
     for (let i = attDays; i >= 0; i--) {
-      const d = new Date(Date.now() - i * 86400000);
-      dayList.push({ date: formatDate(d.getTime()), label: `${d.getMonth() + 1}/${d.getDate()}` });
+      const ts = chartsNow - i * 86400000;
+      const shD = new Date(ts + 8 * 3600000);
+      dayList.push({ date: formatDate(ts), label: `${shD.getUTCMonth() + 1}/${shD.getUTCDate()}` });
     }
 
     // 到场趋势：单次 GROUP BY 取代「逐日 prepare + 查询」。
@@ -639,12 +629,13 @@ router.get('/charts', dashboardGuard, (req, res) => {
     // 改为先按 paid_at 区间过滤（可用索引）再按同一表达式分组，编译与扫描各降为 1 次。
     const revDays = [];
     for (let i = 29; i >= 0; i--) {
-      const cur = new Date(Date.now() - i * 86400000);
-      const prev = new Date(cur.getTime() - 30 * 86400000);
+      const curTs = chartsNow - i * 86400000;
+      const prevTs = curTs - 30 * 86400000;
+      const shCur = new Date(curTs + 8 * 3600000);
       revDays.push({
-        label: `${cur.getMonth() + 1}/${cur.getDate()}`,
-        cur: formatDate(cur.getTime()),
-        prev: formatDate(prev.getTime()),
+        label: `${shCur.getUTCMonth() + 1}/${shCur.getUTCDate()}`,
+        cur: formatDate(curTs),
+        prev: formatDate(prevTs),
       });
     }
     // 区间放宽取上界（当前时刻 +1 天）与下界（60 天前，早于所需最早一天 00:00）：
@@ -819,9 +810,18 @@ router.get('/export', adminOnly, (req, res) => {
             AND refunded_amount > 0 AND ${_refTs} >= ? AND ${_refTs} < ?
           GROUP BY COALESCE(TRIM(salesperson), '')
         `).all(fromMs, toMs);
+        const _incMap = new Map(rankInc.map((r) => [r.sp, r]));
         const _refMap = new Map(rankRef.map((r) => [r.sp, r.ref]));
-        const rank = rankInc
-          .map((r) => ({ salesperson: r.sp === '' ? '未分配' : r.sp, amount: r.inc - (_refMap.get(r.sp) || 0), count: r.cnt }))
+        const _spKeys = new Set([..._incMap.keys(), ..._refMap.keys()]);
+        const rank = [..._spKeys]
+          .map((sp) => {
+            const inc = _incMap.get(sp);
+            return {
+              salesperson: sp === '' ? '未分配' : sp,
+              amount: (inc ? inc.inc : 0) - (_refMap.get(sp) || 0),
+              count: inc ? inc.cnt : 0,
+            };
+          })
           .sort((a, b) => b.amount - a.amount);
         const _revInc = db.prepare(`SELECT COALESCE(SUM(payable_amount), 0) as amount, COUNT(*) as count FROM orders ${where}`).get(fromMs, toMs);
         const _revRef = db.prepare(`SELECT COALESCE(SUM(refunded_amount), 0) as amount FROM orders
@@ -1955,10 +1955,10 @@ router.get('/courses/:id/members', adminOnly, (req, res) => {
              -- ⚠️ 分龄段（courses.min_age/max_age）一旦启用，本口径会整体右移一岁。
              CASE
                WHEN st.birthday IS NOT NULL AND st.birthday != ''
-                    AND st.birthday <= date('now')
-               THEN CAST(strftime('%Y', 'now') AS INTEGER)
+                    AND st.birthday <= date('now', '+8 hours')
+               THEN CAST(strftime('%Y', 'now', '+8 hours') AS INTEGER)
                     - CAST(strftime('%Y', st.birthday) AS INTEGER)
-                    - (strftime('%m-%d', 'now') < strftime('%m-%d', st.birthday))
+                    - (strftime('%m-%d', 'now', '+8 hours') < strftime('%m-%d', st.birthday))
                ELSE NULL
              END AS age
       FROM student_class sc

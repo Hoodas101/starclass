@@ -52,7 +52,7 @@
         </div>
       </div>
       <ListErrorState v-if="!loading && error" :error="error" @retry="loadList" />
-      <el-table v-else :data="list" v-loading="loading" size="small" @row-click="openLogs" @selection-change="selectedRows = $event" row-class-name="clickable-row">
+      <el-table v-else :data="list" v-loading="loading" size="small" empty-text="暂无积分账户" @row-click="openLogs" @selection-change="selectedRows = $event" row-class-name="clickable-row">
         <el-table-column v-if="selectMode" type="selection" width="40" />
         <el-table-column label="排名" min-width="56">
           <template #default="{ $index }">
@@ -124,7 +124,7 @@
 
         <div class="detail-section">
           <h4>积分明细</h4>
-          <el-table :data="logs" v-loading="logsLoading" size="small">
+          <el-table :data="logs" v-loading="logsLoading" size="small" empty-text="暂无积分流水">
             <el-table-column label="类型" min-width="72">
               <template #default="{ row }">
                 <span class="log-amount" :class="row.type === 'earn' ? 'earn' : 'consume'">
@@ -186,6 +186,7 @@ import dayjs from 'dayjs'
 import { getPointsSummary, getPointsList, getPointsLogs, adjustPoints } from '@/api/modules'
 import { exportXlsx } from '@/utils/xlsx'
 import { fetchAllPages } from '@/utils/fetchAll'
+import { formatDateTime } from '@/utils/format'
 import EntityAvatar from '@/components/EntityAvatar.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ExportDialog from '@/components/ExportDialog.vue'
@@ -422,11 +423,7 @@ const saveAdjust = async () => {
   }
 }
 
-const formatTime = (ts) => {
-  if (!ts) return ''
-  const d = new Date(ts)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
+const formatTime = (ts) => formatDateTime(ts, '')
 
 onMounted(() => { loadSummary(); loadList() })
 </script>

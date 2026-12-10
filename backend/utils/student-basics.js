@@ -7,6 +7,8 @@
  *
  * 需要新规则时只改这里，不要在任何调用方另写一份。
  */
+const { generateId, now } = require('./index');
+
 const GENDER_VALUES = ['', '男', '女'];
 const NAME_MAX = 50;
 
@@ -26,4 +28,52 @@ function validateStudentBasics(nameVal, genderVal) {
   return '';
 }
 
-module.exports = { GENDER_VALUES, NAME_MAX, validateStudentBasics };
+/** 查询当前最大会员编号序号（单条索引 SQL，避免全表扫描） */
+function maxMemberNoSeq(db) {
+  const row = db.prepare(
+    "SELECT COALESCE(MAX(CAST(SUBSTR(member_no, 4) AS INTEGER)), 0) AS m FROM students WHERE member_no GLOB 'NO-[0-9]*'"
+  ).get();
+  return (row && row.m) || 0;
+}
+
+/** 生成下一个会员编号（NO-0001 起递增，绝不重排已有编号） */
+function nextMemberNo(db) {
+  return `NO-${String(maxMemberNoSeq(db) + 1).padStart(4, '0')}`;
+}
+
+/**
+ * 为已建档学员建立家长账号与绑定关系（建档 / 导入 / 线索转化三处共用）。
+ * 保留已有微信身份账号的 wx_ openid，避免再次微信登录时账号分裂。
+ */
+function ensureParentBinding(db, { studentId, studentName, phone, parentName, timestamp }) {
+  const t = timestamp || now();
+  const parentNameVal = parentName || `${studentName}家长`;
+  const openid = `phone_${phone}`;
+  const existingUser = db.prepare('SELECT id, openid FROM users WHERE phone = ?').get(phone);
+  if (!existingUser) {
+    db.prepare(`
+      INSERT INTO users (id, openid, phone, nickname, avatar, role, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, '', 'parent', 'active', ?, ?)
+    `).run(generateId('user_'), openid, phone, parentNameVal, t, t);
+  } else if (!String(existingUser.openid || '').startsWith('wx_')) {
+    db.prepare('UPDATE users SET openid = ? WHERE phone = ?').run(openid, phone);
+  }
+  const bindOpenid = existingUser ? String(existingUser.openid || '') : openid;
+  const dupBind = db.prepare('SELECT 1 FROM parent_bindings WHERE student_id = ? AND parent_phone = ?').get(studentId, phone);
+  if (!dupBind) {
+    db.prepare(`
+      INSERT INTO parent_bindings (student_id, student_name, parent_name, parent_openid, parent_phone, relation, is_main, created_at)
+      VALUES (?, ?, ?, ?, ?, '家长', 1, ?)
+    `).run(studentId, studentName, parentNameVal, bindOpenid, phone, t);
+  }
+  return bindOpenid;
+}
+
+module.exports = {
+  GENDER_VALUES,
+  NAME_MAX,
+  validateStudentBasics,
+  maxMemberNoSeq,
+  nextMemberNo,
+  ensureParentBinding,
+};

@@ -5,13 +5,13 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-const { generateId, success, fail, safeFail, now, formatDate, parsePagination, hasPerm, getReqUser, escapeLike, isAdminReq, recordAudit, getActor, getOpenId } = require('../utils');
+const { generateId, success, fail, safeFail, now, formatDate, parsePagination, hasPerm, getReqUser, escapeLike, isAdminReq, recordAudit, getActor, getOpenId, shanghaiNowParts, dayStartMs, dayEndInclusiveMs, monthStartMs, nextMonthStartMs } = require('../utils');
 const leadSuggestions = require('../utils/lead-suggestions');
 const { getChurnRules } = require('../utils/churn');
 // 建档查重（与 POST /api/students 同一判据）
 const { findDuplicateStudents } = require('../utils/duplicate');
-// 与 POST /api/students 同一判据：旁路建档不得绕过姓名长度/性别值域
-const { validateStudentBasics } = require('../utils/student-basics');
+// 与 POST /api/students 同一判据：旁路建档不得绕过姓名长度/性别值域，复用编号生成与家长绑定
+const { validateStudentBasics, nextMemberNo, ensureParentBinding } = require('../utils/student-basics');
 // 续费 / 课时预警的统一口径常量（与 followups.js 共用同一来源，避免两处阈值各写一份）
 const { RENEWAL_WARN_DAYS, LOW_CLASS_THRESHOLD, EXPIRED_WINDOW_DAYS } = require('../utils/renewal');
 // 已删除 / 已归档学员的排除条件（三处预警共用同一判据，避免各写一份后逐渐走样）
@@ -62,16 +62,6 @@ function formatLead(row) {
   };
 }
 
-// 会员编号生成：与 students.js 的 nextMemberNo 完全一致 —— 只从现有最大编号继续递增，
-// 绝不重排已有编号（编号被 auth.js bindStudent 用于区分同名学员，重排会破坏对账与绑定）。
-// 受「本次仅可改动本文件」的范围约束，此处为必要复制；若后续放宽范围，建议抽到 utils 共享。
-function nextMemberNo() {
-  const rows = db.prepare("SELECT member_no FROM students WHERE member_no LIKE 'NO-%'").all();
-  const max = rows
-    .map((x) => { const m = /^NO-(\d+)$/.exec(x.member_no || ''); return m ? parseInt(m[1], 10) : 0; })
-    .reduce((a, b) => Math.max(a, b), 0);
-  return `NO-${String(max + 1).padStart(4, '0')}`;
-}
 
 // 线索「已成交」的统一判据 —— 漏斗与转介绍共用同一份，避免两处各用 stage/status 导致
 // 同一批线索在漏斗里算成交、在转介绍里不算（两字段可独立漂移：手工改库、旧数据）。
@@ -99,31 +89,38 @@ router.get('/funnel', (req, res) => {
     if (!canGrowth(req)) return res.status(403).json(safeFail('无增长中心权限'));
 
     const stages = ['new', 'contacted', 'trial', 'deal', 'lost'];
-    // 已成交/已流失按统一的生命周期判据计数；其余阶段按 stage 计数并排除终态线索
-    const countByStage = (s) => {
-      if (s === 'deal') return db.prepare(`SELECT COUNT(*) c FROM leads WHERE ${LEAD_CONVERTED_SQL}`).get().c;
-      if (s === 'lost') return db.prepare("SELECT COUNT(*) c FROM leads WHERE status = 'lost'").get().c;
-      return db.prepare(
-        "SELECT COUNT(*) c FROM leads WHERE stage = ? AND COALESCE(status,'active') NOT IN ('converted','lost','invalid','deleted')"
-      ).get(s).c;
-    };
-    const counts = {};
-    for (const s of stages) counts[s] = countByStage(s);
+    // UTC+8 当月起止（跨时区与 finance/看板严格一致）
+    const { y: year, m1: month } = shanghaiNowParts();
+    const curYm = `${year}-${String(month).padStart(2, '0')}`;
+    const _msFrom = monthStartMs(curYm);
+    const _msTo = nextMonthStartMs(curYm);
+    const tNow = now();
 
-    // 待跟进线索（next_follow_at <= now 或为空且近期新建）
-    const followUp = db.prepare(`
-      SELECT COUNT(*) as count FROM leads
-      WHERE status = 'active' AND stage IN ('new','contacted','trial')
-        AND (next_follow_at IS NULL OR next_follow_at <= ?)
-    `).get(now()).count;
+    // 单次条件聚合替代原先 12 次 leads 扫描（全量 5 阶段 + 待跟进 + 本月新增 + 本月 5 阶段）
+    const activeCond = "COALESCE(status,'active') NOT IN ('converted','lost','invalid','deleted')";
+    const agg = db.prepare(`
+      SELECT
+        COALESCE(SUM(CASE WHEN stage = 'new' AND ${activeCond} THEN 1 ELSE 0 END), 0) AS c_new,
+        COALESCE(SUM(CASE WHEN stage = 'contacted' AND ${activeCond} THEN 1 ELSE 0 END), 0) AS c_contacted,
+        COALESCE(SUM(CASE WHEN stage = 'trial' AND ${activeCond} THEN 1 ELSE 0 END), 0) AS c_trial,
+        COALESCE(SUM(CASE WHEN ${LEAD_CONVERTED_SQL} THEN 1 ELSE 0 END), 0) AS c_deal,
+        COALESCE(SUM(CASE WHEN status = 'lost' THEN 1 ELSE 0 END), 0) AS c_lost,
+        COALESCE(SUM(CASE WHEN status = 'active' AND stage IN ('new','contacted','trial') AND (next_follow_at IS NULL OR next_follow_at <= ?) THEN 1 ELSE 0 END), 0) AS follow_up,
+        COALESCE(SUM(CASE WHEN created_at >= ? AND created_at < ? THEN 1 ELSE 0 END), 0) AS month_leads,
+        COALESCE(SUM(CASE WHEN stage = 'new' AND ${activeCond} AND created_at >= ? AND created_at < ? THEN 1 ELSE 0 END), 0) AS m_new,
+        COALESCE(SUM(CASE WHEN stage = 'contacted' AND ${activeCond} AND created_at >= ? AND created_at < ? THEN 1 ELSE 0 END), 0) AS m_contacted,
+        COALESCE(SUM(CASE WHEN stage = 'trial' AND ${activeCond} AND created_at >= ? AND created_at < ? THEN 1 ELSE 0 END), 0) AS m_trial,
+        COALESCE(SUM(CASE WHEN ${LEAD_CONVERTED_SQL} AND created_at >= ? AND created_at < ? THEN 1 ELSE 0 END), 0) AS m_deal,
+        COALESCE(SUM(CASE WHEN status = 'lost' AND created_at >= ? AND created_at < ? THEN 1 ELSE 0 END), 0) AS m_lost
+      FROM leads
+    `).get(tNow, _msFrom, _msTo, _msFrom, _msTo, _msFrom, _msTo, _msFrom, _msTo, _msFrom, _msTo, _msFrom, _msTo);
+    const counts = { new: agg.c_new, contacted: agg.c_contacted, trial: agg.c_trial, deal: agg.c_deal, lost: agg.c_lost };
+    const followUp = agg.follow_up;
+    const monthLeads = agg.month_leads;
+    const monthCounts = { new: agg.m_new, contacted: agg.m_contacted, trial: agg.m_trial, deal: agg.m_deal, lost: agg.m_lost };
 
     // 本月成交（orders）—— 与 finance/看板同口径：收入按支付时间、退款按退款时间，
-    // 补 revenue_excluded=0 与时间上界。此前缺上界、不排除 revenue_excluded、不减退款，
-    // 实测漏斗「本月成交额」比看板本月多 1,925（含一条 777 的 revenue_excluded 单）。
-    const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
-    const monthEnd = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1);
-    const _msFrom = monthStart.getTime();
-    const _msTo = monthEnd.getTime();
+    // 补 revenue_excluded=0 与时间上界。
     const _refTs = 'COALESCE(NULLIF(last_refunded_at, 0), updated_at)';
     const _inc = db.prepare(`
       SELECT COUNT(*) as count, COALESCE(SUM(payable_amount), 0) as amount FROM orders
@@ -137,21 +134,6 @@ router.get('/funnel', (req, res) => {
         AND ${_refTs} >= ? AND ${_refTs} < ?
     `).get(_msFrom, _msTo).t;
     const monthOrder = { count: _inc.count, amount: _inc.amount - _ref };
-
-    // 本月新增线索
-    const monthLeads = db.prepare('SELECT COUNT(*) as count FROM leads WHERE created_at >= ?').get(monthStart.getTime()).count;
-
-    // 当月漏斗：与 monthLeads / monthOrder 同一时间窗（按 created_at），避免全量漏斗与当月成交跨期混算
-    const monthCounts = {};
-    for (const s of stages) {
-      monthCounts[s] = s === 'deal'
-        ? db.prepare(`SELECT COUNT(*) c FROM leads WHERE ${LEAD_CONVERTED_SQL} AND created_at >= ?`).get(monthStart.getTime()).c
-        : s === 'lost'
-          ? db.prepare("SELECT COUNT(*) c FROM leads WHERE status = 'lost' AND created_at >= ?").get(monthStart.getTime()).c
-          : db.prepare(
-            "SELECT COUNT(*) c FROM leads WHERE stage = ? AND COALESCE(status,'active') NOT IN ('converted','lost','invalid','deleted') AND created_at >= ?"
-          ).get(s, monthStart.getTime()).c;
-    }
 
     const totalActive = counts.new + counts.contacted + counts.trial;
     // 分母含 lost：失效率越高转化率越低，符合直觉
@@ -202,8 +184,8 @@ router.get('/leads', (req, res) => {
     if (stage) { where += ' AND stage = ?'; params.push(stage); }
     if (source) { where += ' AND source = ?'; params.push(source); }
     if (status) { where += ' AND status = ?'; params.push(status); }
-    if (startDate) { where += ' AND created_at >= ?'; params.push(new Date(startDate + 'T00:00:00').getTime()); }
-    if (endDate) { where += ' AND created_at <= ?'; params.push(new Date(endDate + 'T23:59:59.999').getTime()); }
+    if (startDate) { const ms = dayStartMs(startDate); if (ms != null) { where += ' AND created_at >= ?'; params.push(ms); } }
+    if (endDate) { const ms = dayEndInclusiveMs(endDate); if (ms != null) { where += ' AND created_at <= ?'; params.push(ms); } }
     // 读侧同样按归属隔离：否则销售能看到全部线索（含他人客户手机号），
     // 而写侧已限制只能改自己的 —— 读得到改不了，反而更容易被复制走客户资源。
     if (!isAdminReq(req)) {
@@ -398,29 +380,10 @@ router.post('/leads/:id/convert', (req, res) => {
           db.prepare(`
             INSERT INTO students (id, name, gender, birthday, school, grade, hobby, level, height, weight, bmi, remark, status, join_date, member_no, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
-          `).run(studentId, name, '', '', '', '', '', '', 0, 0, 0, '', formatDate(t), nextMemberNo(), t, t);
+          `).run(studentId, name, '', '', '', '', '', '', 0, 0, 0, '', formatDate(t), nextMemberNo(db), t, t);
 
-          // 家长账号与绑定：与 students.js 创建成员保持一致，保证手机号登录后可见该成员
-          const parentNameVal = `${name}家长`;
-          const openid = `phone_${phone}`;
-          const existingUser = db.prepare('SELECT id, openid FROM users WHERE phone = ?').get(phone);
-          if (!existingUser) {
-            db.prepare(`
-              INSERT INTO users (id, openid, phone, nickname, avatar, role, status, created_at, updated_at)
-              VALUES (?, ?, ?, ?, '', 'parent', 'active', ?, ?)
-            `).run(generateId('user_'), openid, phone, parentNameVal, t, t);
-          } else if (!String(existingUser.openid || '').startsWith('wx_')) {
-            // 保留微信身份账号的 openid（wx_ 前缀），避免再次微信登录时账号分裂
-            db.prepare('UPDATE users SET openid = ? WHERE phone = ?').run(openid, phone);
-          }
-          const bindOpenid = existingUser ? String(existingUser.openid || '') : openid;
-          const dupBind = db.prepare('SELECT 1 FROM parent_bindings WHERE student_id = ? AND parent_phone = ?').get(studentId, phone);
-          if (!dupBind) {
-            db.prepare(`
-              INSERT INTO parent_bindings (student_id, student_name, parent_name, parent_openid, parent_phone, relation, is_main, created_at)
-              VALUES (?, ?, ?, ?, ?, '家长', 1, ?)
-            `).run(studentId, name, parentNameVal, bindOpenid, phone, t);
-          }
+          // 家长账号与绑定：复用公共 helper（与 students.js 同口径，保留 wx_ openid）
+          ensureParentBinding(db, { studentId, studentName: name, phone, parentName: `${name}家长`, timestamp: t });
 
           db.prepare('UPDATE leads SET student_id = ?, updated_at = ? WHERE id = ?').run(studentId, t, req.params.id);
             out.studentId = studentId;
@@ -613,7 +576,7 @@ router.get('/churn', (req, res) => {
 
     const list = rows.map((r) => {
       const lastDate = r.last_attendance ? `${r.last_attendance}` : null;
-      const lastTs = lastDate ? new Date(lastDate.replace(/-/g, '/')).getTime() : 0;
+      const lastTs = lastDate ? (dayStartMs(lastDate) || 0) : 0;
       const daysSince = lastTs ? Math.floor((t - lastTs) / 86400000) : 999;
       const expired = r.last_expires_at && r.last_expires_at < t;
       // 高危线沿用原有的 2 倍关系（30:60），随 churnDays 一起可配：
@@ -636,19 +599,28 @@ router.get('/churn', (req, res) => {
 });
 
 /**
- * 查询某学员当前是否有未完成的跟进任务（用于预警清单显示「跟进中」，避免重复打扰）
- * @returns {{ id: string, status: string, taskType: string, reason: string } | null}
+ * 批量查询一批学员当前最新的未完成跟进任务（替代逐行 N+1 查询）
+ * @returns {Map<string, { id: string, status: string, taskType: string, reason: string }>}
  */
-function findPendingFollowUp(studentId, taskTypes) {
-  if (!studentId) return null;
-  const ph = taskTypes.map(() => '?').join(',');
-  const row = db.prepare(`
-    SELECT id, status, task_type, reason FROM follow_ups
-    WHERE target_type = 'student' AND target_id = ? AND status = 'pending'
-      AND task_type IN (${ph})
-    ORDER BY created_at DESC LIMIT 1
-  `).get(studentId, ...taskTypes);
-  return row ? { id: row.id, status: row.status, taskType: row.task_type, reason: row.reason } : null;
+function batchPendingFollowUps(studentIds, taskTypes) {
+  const map = new Map();
+  if (!studentIds || !studentIds.length || !taskTypes || !taskTypes.length) return map;
+  const uniqIds = [...new Set(studentIds.filter(Boolean))];
+  if (!uniqIds.length) return map;
+  const idPh = uniqIds.map(() => '?').join(',');
+  const typePh = taskTypes.map(() => '?').join(',');
+  const rows = db.prepare(`
+    SELECT target_id, id, status, task_type, reason FROM follow_ups
+    WHERE target_type = 'student' AND status = 'pending'
+      AND target_id IN (${idPh}) AND task_type IN (${typePh})
+    ORDER BY created_at DESC
+  `).all(...uniqIds, ...taskTypes);
+  for (const r of rows) {
+    if (!map.has(r.target_id)) {
+      map.set(r.target_id, { id: r.id, status: r.status, taskType: r.task_type, reason: r.reason });
+    }
+  }
+  return map;
 }
 
 /**
@@ -691,6 +663,7 @@ router.get('/renewal', (req, res) => {
     // 上面两条附加条件不可删：
     //  1) NOT EXISTS —— 该学员如果已经有一张到期日更远的有效卡（说明已经续过费了），就不再提醒，避免误报。
     //  2) c.expires_at = (SELECT MAX ...) —— 同一学员在窗口内有多张卡时只保留最晚到期的那张，避免同一个人重复出现两行。
+    const followMap = batchPendingFollowUps(rows.map((r) => r.student_id), ['renewal', 'low_class']);
     const list = rows.map((r) => ({
       cardId: r.id,
       studentId: r.student_id,
@@ -701,7 +674,7 @@ router.get('/renewal', (req, res) => {
       expired: r.expires_at < t,
       recentAttendance: r.recent_count,
       status: r.status,
-      followUp: findPendingFollowUp(r.student_id, ['renewal', 'low_class']),
+      followUp: followMap.get(r.student_id) || null,
     }));
     res.json(success({ list, total: list.length, warnIn, expiredWithin }));
   } catch (err) {
@@ -727,6 +700,7 @@ router.get('/low-classes', (req, res) => {
         AND ${ACTIVE_STUDENT_SQL}
       ORDER BY mc.remaining_classes ASC
     `).all(threshold);
+    const followMap = batchPendingFollowUps(rows.map((r) => r.student_id), ['low_class', 'renewal']);
     // 同时保留 snake_case 原字段（既有调用方在用）与 camelCase 别名（与续费清单统一，前端可复用同一套渲染逻辑）
     const list = rows.map((r) => ({
       ...r,
@@ -737,7 +711,7 @@ router.get('/low-classes', (req, res) => {
       remainingClasses: r.remaining_classes,
       expiresAt: r.expires_at,
       recentAttendance: r.recent_count,
-      followUp: findPendingFollowUp(r.student_id, ['low_class', 'renewal']),
+      followUp: followMap.get(r.student_id) || null,
     }));
     res.json(success({ list, total: list.length, threshold }));
   } catch (err) {

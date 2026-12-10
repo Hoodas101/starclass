@@ -2,10 +2,10 @@
  * 多维表格能力复用：排序（三态 / 多列优先级 / 空值末尾）+ 列宽（自适应 / 拖拽 / 复位）+
  * 视图快照（筛选 + 排序 + 字段顺序 + 列宽）+ 字段设置持久化。
  *
- * 学员档案与销售表是内联实现（先做的，历史包袱），增长中心 / 试听预约 / 财务报表复用本 composable，
+ * 学员档案 / 销售管理 / 增长中心 / 试听预约 / 财务报表全部统一复用本 composable，
  * 避免同一套逻辑在多个页签各写一遍、各自出 bug。
  *
- * 持久化走「先重读服务端 → 按键合并 → 写回」+ 300ms 去抖，与学员档案同一套并发安全写法：
+ * 持久化走「先重读服务端 → 按键合并 → 写回」+ 300ms 去抖：
  * 设置表是「一个键 = 一整个对象」的覆盖语义，直接写回会抹掉期间其他写入。
  */
 import { computed, ref } from 'vue'
@@ -17,9 +17,9 @@ import { allViews, makeView, userViews, VIEW_ALL, VIEW_FILTERED } from '@/utils/
 
 /**
  * @param {object} opts
- * @param {string} opts.settingsKey 持久化键（growth_columns / trial_columns / finance_columns）
+ * @param {string} opts.settingsKey 持久化键（students_columns / orders_columns / growth_columns / trial_columns / finance_columns）
  * @param {Function|import('vue').Ref} opts.defs 列定义（函数或 ref）
- * @param {import('vue').ComputedRef<Array>} opts.rows 当前数据（用于量宽与排序）
+ * @param {import('vue').Ref<Array>|import('vue').ComputedRef<Array>} opts.rows 当前数据（用于量宽与排序）
  * @param {Function} opts.textOf (col, row) => 单元格纯文本（量宽用）
  * @param {Function} opts.getValue (key, row) => 排序取值
  * @param {object} opts.defaults 默认列显隐
@@ -35,12 +35,16 @@ export const useTableKit = ({ settingsKey, defs, rows, textOf, getValue, default
 
   const colDefs = computed(() => (typeof defs === 'function' ? defs() : defs.value) || [])
 
-  // 按保存的顺序渲染列（未保存顺序时保持定义顺序）
+  // 按保存的顺序渲染列（未保存顺序时保持定义顺序；支持用户新增的 customFields）
   const visibleDefs = computed(() => {
     const order = Array.isArray(settings.value.order) ? settings.value.order : []
     const all = colDefs.value.filter((c) => settings.value[c.key] !== false)
-    const ordered = order.map((k) => all.find((c) => c.key === k)).filter(Boolean)
-    return [...ordered, ...all.filter((c) => !order.includes(c.key))]
+    const customs = (settings.value.customFields || [])
+      .filter((k) => settings.value[k] !== false)
+      .map((k) => ({ key: k, label: k, custom: true, minWidth: 100, tooltip: true }))
+    const merged = [...all, ...customs]
+    const ordered = order.map((k) => merged.find((c) => c.key === k)).filter(Boolean)
+    return [...ordered, ...merged.filter((c) => !order.includes(c.key))]
   })
 
   const autoWidths = computed(() => {
@@ -66,34 +70,49 @@ export const useTableKit = ({ settingsKey, defs, rows, textOf, getValue, default
   const { role } = usePerm()
   const canPersist = computed(() => role.value === 'admin')
 
+  const buildPayload = () => ({
+    ...settings.value,
+    sorts: sorts.value,
+    widths: customWidths.value,
+    autoColumnWidth: autoColumnWidth.value,
+    views: views.value,
+    activeViewId: activeViewId.value,
+  })
+
+  const writeMerged = async (payload) => {
+    if (!canPersist.value) return
+    let remote = {}
+    try {
+      const cur = await getSettings()
+      remote = (cur && cur[settingsKey]) || {}
+    } catch (e) {
+      // 读不到服务端就退化为直接写（不能因为一次读失败让保存整个失败）
+      await saveSettings({ [settingsKey]: payload })
+      return
+    }
+    const merged = { ...remote, ...payload }
+    settings.value = { ...defaults, ...merged }
+    await saveSettings({ [settingsKey]: merged })
+  }
+
   let persistTimer = null
   const persist = () => {
     if (!canPersist.value) return
     clearTimeout(persistTimer)
     persistTimer = setTimeout(async () => {
-      const payload = {
-        ...settings.value,
-        sorts: sorts.value,
-        widths: customWidths.value,
-        autoColumnWidth: autoColumnWidth.value,
-        views: views.value,
-        activeViewId: activeViewId.value,
-      }
       try {
-        let remote = {}
-        try {
-          const cur = await getSettings()
-          remote = (cur && cur[settingsKey]) || {}
-        } catch (e) {
-          // 读不到服务端就退化为直接写（不能因为一次读失败让保存整个失败）
-          await saveSettings({ [settingsKey]: payload })
-          return
-        }
-        await saveSettings({ [settingsKey]: { ...remote, ...payload } })
+        await writeMerged(buildPayload())
       } catch (e) {
         // 拦截器已提示
       }
     }, 300)
+  }
+
+  /** 立即保存字段设置（供弹窗 @save 使用，可捕获错误并提示保存结果） */
+  const saveSettingsNow = async (next) => {
+    if (!canPersist.value) return
+    if (next && typeof next === 'object') settings.value = { ...settings.value, ...next }
+    await writeMerged(buildPayload())
   }
 
   /** 首次进入页面时加载（与其它数据并行即可，不阻塞渲染） */
@@ -137,7 +156,6 @@ export const useTableKit = ({ settingsKey, defs, rows, textOf, getValue, default
 
   /**
    * 字段设置「保存」：把弹窗草稿合并进 settings 后立即落盘。
-   * 三个页签此前都没接 `@save`，导致「改了列显隐/顺序，点保存并刷新就丢」。
    */
   const onSettingsSave = (next) => {
     if (next && typeof next === 'object') settings.value = { ...settings.value, ...next }
@@ -193,7 +211,7 @@ export const useTableKit = ({ settingsKey, defs, rows, textOf, getValue, default
     sorts, sortState, sortPriority, onSort,
     customWidths, autoColumnWidth, onResize, resetWidths, onWidthsChange, onAutoWidthChange,
     views, viewList, activeViewId, applyView, createView, renameView, removeView,
-    load, persist, onSettingsSave, canPersist,
+    load, persist, onSettingsSave, saveSettingsNow, canPersist,
   }
 }
 

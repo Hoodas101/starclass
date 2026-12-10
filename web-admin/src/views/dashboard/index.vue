@@ -29,33 +29,30 @@
         @keydown.enter="stat.go && router.push(stat.go)"
         @keydown.space.prevent="stat.go && router.push(stat.go)"
       >
-        <!-- 右下角水印图标：低对比大图标，增加质感但不干扰内容
-             （对标班主任工作台的 .stat .ghost） -->
-        <el-icon class="stat-ghost"><component :is="STAT_ICONS[stat.icon]" /></el-icon>
-        <!-- 序号 01~08：给卡片清单感与秩序（对标 .stat .idx）。
-             纯装饰、对读屏无信息量，故对辅助技术隐藏。 -->
-        <span class="stat-idx" aria-hidden="true">{{ String(si + 1).padStart(2, '0') }}</span>
         <div class="stat-header">
           <span class="stat-label">{{ stat.label }}</span>
+          <span class="stat-badge" :class="stat.key === 'renewal' ? 'warning' : stat.key === 'attendance' ? 'success' : 'accent'" aria-hidden="true">
+            <el-icon :size="16"><component :is="STAT_ICONS[stat.icon]" /></el-icon>
+          </span>
         </div>
         <div class="stat-value">
           <span class="stat-number num-display is-md">{{ stat.value }}</span>
           <span class="stat-unit">{{ stat.unit }}</span>
         </div>
-        <!-- 三态语义色：正=绿 / 负=红 / 无对比=中性灰
-             原为二元判断 `trend > 0 ? 'up' : 'down'`，trend 为 0 时
-             会落进 'down' 分支——「暂无对比」被染成红色，语义错误。 -->
-        <div class="stat-trend" :class="stat.tone">
-          <template v-if="stat.note">
-            <span>{{ stat.note }}</span>
-          </template>
-          <template v-else>
-            <el-icon>
-              <CaretTop v-if="stat.trend > 0" />
-              <CaretBottom v-else />
-            </el-icon>
-            <span>{{ Math.abs(stat.trend) }}% 较上周</span>
-          </template>
+        <div class="stat-foot">
+          <div class="stat-trend" :class="stat.tone">
+            <template v-if="stat.note">
+              <span>{{ stat.note }}</span>
+            </template>
+            <template v-else>
+              <el-icon>
+                <CaretTop v-if="stat.trend > 0" />
+                <CaretBottom v-else />
+              </el-icon>
+              <span>{{ Math.abs(stat.trend) }}% 较上周</span>
+            </template>
+          </div>
+          <span v-if="stat.go" class="stat-go" aria-hidden="true">→</span>
         </div>
       </div>
     </div>
@@ -136,7 +133,7 @@
             :key="item.id"
             class="activity-item"
           >
-            <el-avatar :size="40" :src="item.avatar" :icon="UserFilled" />
+            <EntityAvatar :name="item.student" :src="item.avatar" size="default" :tone="item.status === 'success' ? 'success' : item.status === 'warning' ? 'warning' : (item.status === 'danger' || item.status === 'error') ? 'danger' : 'accent'" />
             <div class="activity-info">
               <p class="activity-text">
                 <strong>{{ item.student }}</strong>
@@ -367,9 +364,10 @@ const PENDING_ICONS = { Refresh, Bell, Calendar }
 import { getDashboard, getCharts, getCheckinRecords, getExpiringCards, getFollowUpsToday, completeFollowUp, getLeaves, getAttention } from '@/api/modules'
 import { relativeTime } from '@/utils/format'
 import StatusDot from '@/components/StatusDot.vue'
+import EntityAvatar from '@/components/EntityAvatar.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ListErrorState from '@/components/ListErrorState.vue'
-import { chartPalette } from '@/utils/theme-colors'
+import { chartPalette, cssVar, hexToRgba } from '@/utils/theme-colors'
 import { useSettingsStore } from '@/store/settings'
 import { useUserStore } from '@/store/user'
 import { usePerm } from '@/composables/usePerm'
@@ -584,25 +582,7 @@ const loadCharts = async () => {
   initProductDonut()
 }
 
-// ECharts canvas 无法解析 CSS 变量，手动读取主题色
-const cssVar = (name, fallback = '') => {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  return v || fallback || undefined
-}
 
-// 将主题色（hex/rgb）转为带透明度的 rgba，供 ECharts areaStyle 等使用
-const hexToRgba = (hex, alpha) => {
-  const raw = (hex || '').trim()
-  const rgbMatch = raw.match(/^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
-  if (rgbMatch) return `rgba(${rgbMatch[1]},${rgbMatch[2]},${rgbMatch[3]},${alpha})`
-  const h = raw.replace('#', '')
-  if (h.length !== 6 && h.length !== 3) return `rgba(0,113,227,${alpha})` // 回退 Apple Blue
-  const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h
-  const r = parseInt(full.slice(0, 2), 16)
-  const g = parseInt(full.slice(2, 4), 16)
-  const b = parseInt(full.slice(4, 6), 16)
-  return `rgba(${r},${g},${b},${alpha})`
-}
 
 const onThemeChanged = () => {
   if (attendanceChart) { attendanceChart.dispose(); attendanceChart = null }
@@ -1079,41 +1059,48 @@ onUnmounted(() => {
   background: var(--t-surface);
   border: 1px solid var(--t-line);
   border-radius: var(--t-radius-card);
+  box-shadow: var(--t-elevation-1);
   padding: var(--t-spacing-lg);
-  // 与上方 lists-row 分隔 + 底部留白（主内容区最后一个卡片）
   margin-top: var(--t-spacing-lg);
   margin-bottom: var(--t-spacing-lg);
-  // 五类横向分列 → 卡片不会过高，与列表卡片的高度节奏协调
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--t-spacing-lg);
 }
 
 .radar-head {
-  // 标题横跨整行（卡片是 grid 分列，标题不属于任何一列）
   grid-column: 1 / -1;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  margin-bottom: var(--t-spacing-md);
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--t-line);
 
   h3 {
     font-size: var(--t-fs-lg);
-    font-weight: 600;
+    font-weight: 700;
+    letter-spacing: -0.01em;
     margin: 0;
   }
 }
 
 .radar-total {
-  font-size: var(--t-fs-2xl);
-  font-weight: 900;
-  letter-spacing: -0.04em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--t-radius-full);
+  background: var(--t-accent-bg);
+  color: var(--t-accent-text);
+  font-size: var(--t-fs-sm);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--t-text-1);
 }
 
 .radar-sec {
-  margin-bottom: var(--t-spacing-md);
+  margin-bottom: var(--t-spacing-sm);
 
   &:last-child {
     margin-bottom: 0;
@@ -1121,17 +1108,21 @@ onUnmounted(() => {
 }
 
 .radar-sec-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--t-radius-full);
+  background: var(--t-bg-alt);
   font-size: var(--t-fs-xs);
   font-weight: 600;
-  color: var(--t-text-3);
-  letter-spacing: 0.04em;
-  margin-bottom: 6px;
+  color: var(--t-text-2);
+  margin-bottom: 10px;
 
   em {
     font-style: normal;
     color: var(--t-accent-text);
     font-weight: 700;
-    margin-left: 4px;
   }
 }
 
@@ -1139,16 +1130,23 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px 0;
+  padding: 9px 10px;
+  margin: 0 -10px;
+  border-radius: var(--t-radius-md);
   border-bottom: 1px solid var(--t-line);
   cursor: pointer;
+  transition: background-color var(--t-dur-fast) ease;
 
   &:last-child {
     border-bottom: none;
   }
 
-  &:hover .radar-name {
-    color: var(--t-accent-text);
+  &:hover {
+    background: var(--t-surface-hover);
+
+    .radar-name {
+      color: var(--t-accent-text);
+    }
   }
 }
 
@@ -1179,90 +1177,73 @@ onUnmounted(() => {
   background: var(--t-surface);
   border: 1px solid var(--t-line);
   border-radius: var(--t-radius-card);
-  padding: 24px;
+  padding: 20px 22px;
+  box-shadow: var(--t-elevation-1);
   position: relative;
   overflow: hidden;
 
-  // 可点击的卡片（有目标页）：给出指针与 hover 反馈，
-  // 让「信息」同时是「入口」——对标班主任工作台的 stat-go
   &.is-clickable {
     cursor: pointer;
 
     &:hover {
       border-color: var(--t-accent-line);
+      .stat-go {
+        opacity: 1;
+        transform: translateX(2px);
+        color: var(--t-accent-text);
+      }
     }
   }
-}
-
-// 右下角水印图标：极浅色大图标，只做质感不抢内容
-// （.stat-card 已 overflow:hidden，超出部分自然裁切）
-.stat-ghost {
-  position: absolute;
-  right: -8px;
-  bottom: -10px;
-  width: 86px;
-  height: 86px;
-  color: var(--t-surface-hover);
-  pointer-events: none;
-  z-index: 0;
-}
-
-// 序号 01~08：右上角小字，给卡片清单感。
-// 对比度修复：原来用 --t-text-faint（浅色 #AEAEB2）压白底只有 2.21:1，
-// 远低于 WCAG AA 4.5:1，是本页唯一的硬性无障碍缺陷。
-// 原则是「需要弱化时降字号/字重，而不是降对比度」——这里改用 --t-text-2（约 5.1:1），
-// 序号对读屏无信息量，另在模板上加了 aria-hidden。
-.stat-idx {
-  position: absolute;
-  top: 14px;
-  right: 16px;
-  font-size: var(--t-fs-2xs);
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  color: var(--t-text-2);
-  font-variant-numeric: tabular-nums;
-  z-index: 1;
 }
 
 .stat-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
-  // 内容层抬到水印之上（水印是 z-index:0 的定位元素，会盖住静态内容）
-  position: relative;
-  z-index: 1;
+  gap: 10px;
+  margin-bottom: 12px;
 }
 
 .stat-label {
   font-size: var(--t-fs-sm);
   color: var(--t-text-2);
-  font-weight: 400;
+  font-weight: 500;
 }
 
-.stat-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--t-radius-md);
-  display: flex;
+.stat-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+  background: var(--t-accent-bg);
+  color: var(--t-accent-text);
+
+  &.success {
+    background: color-mix(in srgb, var(--t-success) 12%, transparent);
+    color: var(--t-success-text);
+  }
+
+  &.warning {
+    background: color-mix(in srgb, var(--t-warning) 14%, transparent);
+    color: var(--t-warning-text);
+  }
 }
 
 .stat-value {
   display: flex;
   align-items: baseline;
-  gap: 4px;
-  margin-bottom: 8px;
-  position: relative;
-  z-index: 1;
+  gap: 5px;
+  margin-bottom: 12px;
 }
 
 .stat-number {
-  font-size: var(--t-fs-3xl);
-  font-weight: 900;
+  font-size: 30px;
+  font-weight: 700;
   color: var(--t-text-1);
-  letter-spacing: -0.04em;
+  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
   max-width: 100%;
   overflow: hidden;
@@ -1271,30 +1252,45 @@ onUnmounted(() => {
 }
 
 .stat-unit {
-  font-size: var(--t-fs-sm);
-  color: var(--t-text-2);
-  font-weight: 400;
+  font-size: var(--t-fs-xs);
+  color: var(--t-text-3);
+  font-weight: 500;
+}
+
+.stat-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .stat-trend {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--t-radius-full);
   font-size: var(--t-fs-xs);
   font-weight: 500;
-  margin-bottom: 8px;
-  position: relative;
-  z-index: 1;
-  // 默认中性（无对比数据时）——不再被误染成红色
+  background: var(--t-bg-alt);
   color: var(--t-text-3);
 
   &.up {
+    background: color-mix(in srgb, var(--t-success) 12%, transparent);
     color: var(--t-success-text);
   }
 
   &.down {
+    background: color-mix(in srgb, var(--t-danger) 12%, transparent);
     color: var(--t-danger-text);
   }
+}
+
+.stat-go {
+  font-size: var(--t-fs-sm);
+  color: var(--t-text-3);
+  opacity: 0.45;
+  transition: opacity var(--t-dur-fast) ease, transform var(--t-dur-fast) ease, color var(--t-dur-fast) ease;
 }
 
 // 图表行
@@ -1309,6 +1305,7 @@ onUnmounted(() => {
   background: var(--t-surface);
   border: 1px solid var(--t-line);
   border-radius: var(--t-radius-card);
+  box-shadow: var(--t-elevation-1);
   padding: var(--t-spacing-lg);
 }
 
@@ -1379,6 +1376,7 @@ onUnmounted(() => {
   background: var(--t-surface);
   border: 1px solid var(--t-line);
   border-radius: var(--t-radius-card);
+  box-shadow: var(--t-elevation-1);
   padding: var(--t-spacing-lg);
 }
 

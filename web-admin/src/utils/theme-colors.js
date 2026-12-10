@@ -20,10 +20,24 @@ export const TEACHER_COLORS = [
   '#AF52DE', '#FF2D55', '#FF9F0A', '#30D158'
 ]
 
-function cssVar(name, fallback = '') {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return fallback
+export function cssVar(name, fallback = '') {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return fallback || undefined
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  return v || fallback
+  return v || fallback || undefined
+}
+
+// 将主题色（hex / rgb）转为带透明度的 rgba，供 ECharts areaStyle 等使用
+export function hexToRgba(hex, alpha) {
+  const raw = (hex || '').trim()
+  const rgbMatch = raw.match(/^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
+  if (rgbMatch) return `rgba(${rgbMatch[1]},${rgbMatch[2]},${rgbMatch[3]},${alpha})`
+  const h = raw.replace('#', '')
+  if (h.length !== 6 && h.length !== 3) return `rgba(0,113,227,${alpha})`
+  const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h
+  const r = parseInt(full.slice(0, 2), 16)
+  const g = parseInt(full.slice(2, 4), 16)
+  const b = parseInt(full.slice(4, 6), 16)
+  return `rgba(${r},${g},${b},${alpha})`
 }
 
 // 在组件 render 期间调用可建立对主题切换的响应式依赖（主题变化 → 组件重渲染 → 派生色更新）

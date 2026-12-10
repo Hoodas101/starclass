@@ -103,13 +103,16 @@ html:not([data-theme]) {
   --t-card-shadow: #{$shadow-sm};
   --t-card-shadow-hover: #{$shadow-md};
   --t-input-bg: #{$surface};
-  --t-hover-bg: rgba(0, 0, 0, 0.04);
+  --t-hover-bg: rgba(15, 23, 42, 0.04);
 
-  // 阴影层次（Apple 极轻）
-  --t-elevation-1: 0 1px 3px rgba(0, 0, 0, 0.04);
-  --t-elevation-2: 0 2px 8px rgba(0, 0, 0, 0.06);
-  --t-elevation-float: 0 8px 24px rgba(0, 0, 0, 0.08);
-  --t-elevation-accent: 0 2px 8px rgba(0, 113, 227, 0.24);
+  // 阴影层次（多层环境光微影）
+  --t-elevation-1: #{$shadow-sm};
+  --t-elevation-2: #{$shadow-md};
+  --t-elevation-float: #{$shadow-lg};
+  --t-elevation-accent: #{$shadow-accent};
+  --t-btn-primary-bg: linear-gradient(180deg, #0E7FF3 0%, #0066CC 100%);
+  --t-btn-primary-hover: linear-gradient(180deg, #1687FA 0%, #005BBF 100%);
+  --t-glass-bg: rgba(255, 255, 255, 0.84);
 
   // 业务色
   --t-class-fallback: #0071e3;
@@ -133,52 +136,46 @@ html:not([data-theme]) {
 // 值取自 Apple HIG 暗色系统色板；控件原生外观由 color-scheme 驱动
 // ============================================
 html[data-theme='dark'] {
-  --t-bg: #0B0B0F;
-  --t-bg-alt: #15151A;
-  --t-bg-elev: #17171C;
-  --t-surface: #17171C;
-  // 暗色浮层背景：此前本块**漏了** --t-bg-overlay，导致暗色下弹窗/抽屉/消息框
-  // 仍继承亮色的 #FFFFFF，而文字是 --t-text-1 (#F5F5F7 浅灰白)
-  // → 白底浅字，弹窗内容完全看不清（用户反馈「太透明」的根因）。
-  // 与 --t-surface 一致，保证浮层与卡片同色、文字对比度正常。
-  --t-bg-overlay: #17171C;
-  --t-surface-hover: #1F1F26;
-  --t-surface-strong: #26262E;
-  --t-line: #2A2A33;
-  --t-line-strong: #3A3A44;
-  --t-text-1: #F5F5F7;
-  --t-text-2: #B9B9BF;
-  --t-text-3: #8E8E94;
-  // 提亮 faint 文字：#6E6E76 叠在 --t-surface(#17171C) 上仅 3.53:1（低于 AA 4.5），
-  // 下拉占位符等大量使用该 token；#8A8A92 约 4.6:1，达标。
-  --t-text-faint: #8A8A92;
+  --t-bg: #0A0B0F;
+  --t-bg-alt: #101218;
+  --t-bg-elev: #13151C;
+  --t-surface: #13151C;
+  --t-bg-overlay: #161922;
+  --t-surface-hover: #1C202B;
+  --t-surface-strong: #232836;
+  --t-line: #242836;
+  --t-line-strong: #353B4E;
+  --t-text-1: #F3F5F9;
+  --t-text-2: #B4BAC7;
+  --t-text-3: #8B93A5;
+  --t-text-faint: #848C9E;
   --t-accent: #0A84FF;
   --t-accent-strong: #409CFF;
   --t-accent-soft: #64ACFF;
-  --t-accent-text: #409CFF;
+  --t-accent-text: #52A8FF;
   --t-accent-bg: rgba(10, 132, 255, 0.16);
-  --t-accent-line: rgba(10, 132, 255, 0.36);
+  --t-accent-line: rgba(10, 132, 255, 0.38);
   --t-success: #30D158;
   --t-warning: #FF9F0A;
   --t-danger: #FF453A;
-  --t-info: #98989F;
-  --t-success-text: #30D158;
-  --t-danger-text: #FF6961;
-  --t-warning-text: #FFB340;
-  // 深色下页面本身接近纯黑，黑遮罩能压暗的余量很小 —— 弹窗与背景的层次
-  // 主要靠 --t-bg-overlay(#17171C) 与 --t-elevation-float(0.65 投影) 承担，
-  // 遮罩只是让抽屉旁仍可见的页面再退一层。取值比浅色重，但不要指望它单独撑起分隔。
-  --t-scrim: rgba(0, 0, 0, 0.62);
-  --t-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-  --t-card-shadow-hover: 0 2px 8px rgba(0, 0, 0, 0.5);
-  --t-input-bg: #17171C;
+  --t-info: #94A3B8;
+  --t-success-text: #34D399;
+  --t-danger-text: #F87171;
+  --t-warning-text: #FBBF24;
+  --t-scrim: rgba(0, 0, 0, 0.64);
+  --t-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --t-card-shadow-hover: 0 4px 16px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --t-input-bg: #101218;
   --t-hover-bg: rgba(255, 255, 255, 0.06);
 
-  // 阴影层次（暗色下用更深的投影拉开层次）
-  --t-elevation-1: 0 1px 3px rgba(0, 0, 0, 0.45);
-  --t-elevation-2: 0 2px 8px rgba(0, 0, 0, 0.55);
-  --t-elevation-float: 0 8px 24px rgba(0, 0, 0, 0.65);
-  --t-elevation-accent: 0 2px 8px rgba(10, 132, 255, 0.32);
+  // 阴影层次（暗色高光边缘 + 深投影）
+  --t-elevation-1: 0 1px 3px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --t-elevation-2: 0 4px 14px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --t-elevation-float: 0 12px 32px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --t-elevation-accent: 0 2px 12px rgba(10, 132, 255, 0.36);
+  --t-btn-primary-bg: linear-gradient(180deg, #1E8FFF 0%, #0A78E8 100%);
+  --t-btn-primary-hover: linear-gradient(180deg, #339AFF 0%, #0A84FF 100%);
+  --t-glass-bg: rgba(19, 21, 28, 0.84);
 
   // 业务色（Apple 暗色系统色）
   --t-class-fallback: #0A84FF;
@@ -252,18 +249,18 @@ html[data-theme='dark'] {
   --el-color-danger: #FF453A;
   --el-color-info: #98989F;
 
-  --el-bg-color: #0B0B0F !important;
-  --el-bg-color-overlay: #17171C !important;
-  --el-fill-color-blank: #17171C !important;
+  --el-bg-color: #0A0B0F !important;
+  --el-bg-color-overlay: #161922 !important;
+  --el-fill-color-blank: #13151C !important;
   --el-fill-color-light: rgba(255, 255, 255, 0.06) !important;
   --el-fill-color-lighter: rgba(255, 255, 255, 0.04) !important;
-  --el-border-color: #2A2A33 !important;
-  --el-border-color-light: #26262E !important;
-  --el-border-color-lighter: #1F1F26 !important;
-  --el-text-color-primary: #F5F5F7 !important;
-  --el-text-color-regular: #B9B9BF !important;
-  --el-text-color-secondary: #8E8E94 !important;
-  --el-text-color-placeholder: #6E6E76 !important;
+  --el-border-color: #242836 !important;
+  --el-border-color-light: #232836 !important;
+  --el-border-color-lighter: #1C202B !important;
+  --el-text-color-primary: #F3F5F9 !important;
+  --el-text-color-regular: #B4BAC7 !important;
+  --el-text-color-secondary: #8B93A5 !important;
+  --el-text-color-placeholder: #7D8596 !important;
   --el-mask-color: var(--t-scrim) !important;
 
   --el-border-radius-base: #{$radius-md};
@@ -360,20 +357,51 @@ html, body {
 
   th.el-table__cell {
     text-align: left;
-    font-weight: 500;
+    font-weight: 600;
     color: var(--t-text-3);
     font-size: $fs-xs;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.02em;
+    padding: 8px 0 !important;
     background: var(--t-bg-alt) !important;
     border-bottom: 1px solid var(--t-line) !important;
   }
 
   td.el-table__cell {
     text-align: left;
-    border-bottom: 1px solid var(--t-surface-hover) !important;
+    border-bottom: 1px solid var(--t-line) !important;
     color: var(--t-text-1);
-    padding: 12px 0 !important;
+    padding: 11px 0 !important;
+    transition: background-color var(--t-dur-fast) ease;
+  }
+
+  &.el-table--small {
+    --el-table-row-height: 42px;
+    --el-table-header-row-height: 36px;
+
+    th.el-table__cell {
+      padding: 6px 0 !important;
+    }
+
+    td.el-table__cell {
+      padding: 8px 0 !important;
+    }
+  }
+
+  &.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+    background: color-mix(in srgb, var(--t-bg-alt) 55%, transparent);
+  }
+
+  &.el-table--striped .el-table__body tr.el-table__row--striped:hover > td.el-table__cell {
+    background: var(--t-accent-bg) !important;
+  }
+
+  &.is-scrolling-left .el-table-fixed-column--right.is-first-column::before,
+  &.is-scrolling-middle .el-table-fixed-column--right.is-first-column::before {
+    box-shadow: inset -8px 0 8px -8px rgba(15, 23, 42, 0.14);
+  }
+
+  tr.current-row > td.el-table__cell {
+    background: var(--t-accent-bg) !important;
   }
 
   .cell {
@@ -475,17 +503,17 @@ html[data-theme='dark'] .el-table th.el-table__cell {
 
 .el-button--primary {
   border-radius: $radius-md !important;
-  background: var(--t-accent) !important;
-  border: 1px solid var(--t-accent) !important;
+  background: var(--t-btn-primary-bg, var(--t-accent)) !important;
+  border: 1px solid var(--t-accent-strong) !important;
   color: #FFFFFF !important;
-  box-shadow: none !important;
+  box-shadow: 0 1px 2px rgba(0, 113, 227, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
 
   &:hover {
-    background: var(--t-accent-strong) !important;
+    background: var(--t-btn-primary-hover, var(--t-accent-strong)) !important;
     border-color: var(--t-accent-strong) !important;
     color: #FFFFFF !important;
     transform: translateY(-1px);
-    box-shadow: var(--t-elevation-accent);
+    box-shadow: var(--t-elevation-accent), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
     opacity: 1;
   }
 
@@ -667,8 +695,9 @@ html[data-theme='dark'] .el-table th.el-table__cell {
   }
 
   .el-dialog__footer {
-    padding: $spacing-md $spacing-xl $spacing-lg;
+    padding: $spacing-md $spacing-xl;
     border-top: 1px solid var(--t-line);
+    background: var(--t-bg-alt);
   }
 }
 
@@ -728,21 +757,77 @@ html[data-theme='dark'] .el-table th.el-table__cell {
 }
 
 // ============================================
-// 单选按钮组
+// 分段控件（macOS / iOS 风格悬浮胶囊）
 // ============================================
+.el-radio-group:has(.el-radio-button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--t-bg-alt);
+  border: 1px solid var(--t-line);
+}
+
 .el-radio-button {
-  --el-radio-button-bg-color: var(--t-surface);
+  --el-radio-button-bg-color: transparent;
   --el-radio-button-text-color: var(--t-text-2);
-  --el-radio-button-border-color: var(--t-line-strong);
-  --el-radio-button-hover-bg-color: var(--t-surface-hover);
-  --el-radio-button-active-bg-color: var(--t-surface-hover);
-  --el-radio-button-checked-bg-color: var(--t-accent-bg);
-  --el-radio-button-checked-text-color: var(--t-accent-text);
-  --el-radio-button-checked-border-color: var(--t-accent-line);
+  --el-radio-button-border-color: transparent;
+  --el-radio-button-hover-bg-color: transparent;
+  --el-radio-button-active-bg-color: var(--t-surface);
+  --el-radio-button-checked-bg-color: var(--t-surface);
+  --el-radio-button-checked-text-color: var(--t-text-1);
+  --el-radio-button-checked-border-color: transparent;
 
   .el-radio-button__inner {
+    border: none !important;
+    border-radius: 7px !important;
     font-weight: 500;
     letter-spacing: 0.01em;
+    box-shadow: none !important;
+    transition: background-color var(--t-dur-fast) ease, color var(--t-dur-fast) ease, box-shadow var(--t-dur-fast) ease;
+  }
+
+  &.is-active .el-radio-button__inner {
+    background: var(--t-surface) !important;
+    color: var(--t-text-1) !important;
+    font-weight: 600;
+    box-shadow: var(--t-elevation-1) !important;
+  }
+}
+
+// ============================================
+// 标签页（精致下划线 + 柔和悬停态）
+// ============================================
+.el-tabs {
+  .el-tabs__nav-wrap::after {
+    height: 1px;
+    background-color: var(--t-line);
+  }
+
+  .el-tabs__item {
+    font-size: $fs-base;
+    font-weight: 500;
+    color: var(--t-text-2);
+    padding: 0 18px;
+    height: 42px;
+    line-height: 42px;
+    transition: color var(--t-dur-fast) ease;
+
+    &:hover {
+      color: var(--t-text-1);
+    }
+
+    &.is-active {
+      color: var(--t-accent-text);
+      font-weight: 600;
+    }
+  }
+
+  .el-tabs__active-bar {
+    height: 2.5px;
+    border-radius: 2px;
+    background-color: var(--t-accent);
   }
 }
 
@@ -854,11 +939,84 @@ html[data-theme='dark'] .el-table th.el-table__cell {
 }
 
 .el-message {
-  border-radius: $radius-md !important;
-  box-shadow: var(--t-elevation-2) !important;
+  border-radius: $radius-lg !important;
+  box-shadow: var(--t-elevation-float) !important;
+  border: 1px solid var(--t-line-strong) !important;
+  padding: 11px 16px !important;
+  background: var(--t-glass-bg, var(--t-bg-overlay)) !important;
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  font-size: $fs-sm;
+  font-weight: 500;
+}
+
+.el-notification {
+  border-radius: $radius-lg !important;
   border: 1px solid var(--t-line) !important;
+  background: var(--t-bg-overlay) !important;
+}
+
+// ============================================
+// 提醒栏 / 横幅提示（Luminous Studio 语义描边 + 左侧色条）
+// ============================================
+.el-alert {
+  border-radius: $radius-lg !important;
   padding: 12px 16px !important;
-  background: var(--t-bg-overlay);
+  border: 1px solid var(--t-line) !important;
+  align-items: flex-start;
+
+  .el-alert__icon {
+    font-size: 17px;
+    margin-top: 1px;
+  }
+
+  .el-alert__title {
+    font-size: $fs-sm;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--t-text-1);
+  }
+
+  .el-alert__description {
+    font-size: $fs-xs;
+    line-height: 1.6;
+    color: var(--t-text-2);
+    margin-top: 3px;
+  }
+
+  .el-alert__close-btn {
+    color: var(--t-text-3);
+    transition: color var(--t-dur-fast) ease;
+    &:hover { color: var(--t-text-1); }
+  }
+
+  &.el-alert--info {
+    background: color-mix(in srgb, var(--t-accent) 7%, var(--t-surface)) !important;
+    border-color: color-mix(in srgb, var(--t-accent) 22%, var(--t-line)) !important;
+    box-shadow: inset 3px 0 0 var(--t-accent);
+    .el-alert__icon { color: var(--t-accent); }
+  }
+
+  &.el-alert--success {
+    background: color-mix(in srgb, var(--t-success) 7%, var(--t-surface)) !important;
+    border-color: color-mix(in srgb, var(--t-success) 24%, var(--t-line)) !important;
+    box-shadow: inset 3px 0 0 var(--t-success);
+    .el-alert__icon { color: var(--t-success); }
+  }
+
+  &.el-alert--warning {
+    background: color-mix(in srgb, var(--t-warning) 9%, var(--t-surface)) !important;
+    border-color: color-mix(in srgb, var(--t-warning) 28%, var(--t-line)) !important;
+    box-shadow: inset 3px 0 0 var(--t-warning);
+    .el-alert__icon { color: var(--t-warning); }
+  }
+
+  &.el-alert--error {
+    background: color-mix(in srgb, var(--t-danger) 8%, var(--t-surface)) !important;
+    border-color: color-mix(in srgb, var(--t-danger) 25%, var(--t-line)) !important;
+    box-shadow: inset 3px 0 0 var(--t-danger);
+    .el-alert__icon { color: var(--t-danger); }
+  }
 }
 
 .el-popper.is-light {
@@ -912,6 +1070,8 @@ html[data-theme='dark'] .el-table th.el-table__cell {
 // 深色下的层次主要由弹窗表面色与投影承担，遮罩是辅助。
 .el-overlay {
   background-color: var(--t-scrim);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 
 // 过渡时长收口到 DESIGN.md §6（常规 ≤200ms）：此前项目从未定义 --el-transition-duration，
@@ -1068,8 +1228,10 @@ html[data-theme='dark'] .el-table th.el-table__cell {
 
 .page-title {
   font-size: var(--t-fs-2xl);
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: var(--t-leading-snug);
+  text-rendering: optimizeLegibility;
   color: var(--t-text-1);
   margin: 0;
 }
@@ -1394,21 +1556,6 @@ html[data-theme='dark'] .el-table th.el-table__cell {
   }
 }
 
-// ============================================
-// 全局降低动态偏好兜底
-// 组件级已有局部处理（MainLayout / login / ListErrorState 等），
-// 这里补一层全局兜底，覆盖未单独处理的过渡与动画。
-// ============================================
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
 
 // ============================================
 // 打印样式（教练核对课时/到期/累计消费的真实刚需）

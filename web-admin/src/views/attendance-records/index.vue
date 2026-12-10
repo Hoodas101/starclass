@@ -97,7 +97,7 @@
 
     <!-- 明细表 -->
     <div class="table-card">
-      <el-table :data="records" v-loading="loading" stripe class="att-table">
+      <el-table :data="records" v-loading="loading" size="small" stripe empty-text="暂无签到记录" class="att-table">
         <el-table-column prop="date" label="日期" width="120" />
         <el-table-column label="成员" min-width="100" show-overflow-tooltip>
           <template #default="{ row }">{{ row.studentName || '-' }}</template>
@@ -159,26 +159,12 @@ import {
   getTeacherOptions,
 } from '@/api/modules'
 import { fetchAllPages } from '@/utils/fetchAll'
+import { cssVar, hexToRgba } from '@/utils/theme-colors'
 import { useSettingsStore } from '@/store/settings'
 
 const settingsStore = useSettingsStore()
 const t = settingsStore.t
 const props = defineProps({ embedded: { type: Boolean, default: false } })
-
-// ECharts 无法解析 CSS 变量，手动读取主题色
-const cssVar = (name, fallback = '') => {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  return v || fallback || undefined
-}
-const hexToRgba = (hex, alpha) => {
-  const h = (hex || '').replace('#', '')
-  if (h.length !== 6 && h.length !== 3) return `rgba(0,113,227,${alpha})`
-  const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h
-  const r = parseInt(full.slice(0, 2), 16)
-  const g = parseInt(full.slice(2, 4), 16)
-  const b = parseInt(full.slice(4, 6), 16)
-  return `rgba(${r},${g},${b},${alpha})`
-}
 
 const statusOptions = [
   { value: 'present', label: '出勤' },
@@ -498,7 +484,7 @@ onBeforeUnmount(() => {
 }
 .stat-value {
   font-size: var(--t-fs-3xl);
-  font-weight: 900;
+  font-weight: 700;
   color: var(--t-text-1);
   line-height: 1.1;
   font-variant-numeric: tabular-nums;

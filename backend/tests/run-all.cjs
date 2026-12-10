@@ -70,6 +70,7 @@ const SUITES = [
   ['property/wxpay-callback.property.cjs', '性质测试 005：微信回调金额/终态'],
   ['property/order-race.property.cjs', '性质测试 006：支付/取消交错'],
   ['property/refund-concurrent.property.cjs', '性质测试 007：并发退款不超退'],
+  ['property/invariants-counterexamples.property.cjs', '性质测试 008：跨时区/销售守恒/排期终态/多孩改号/过期卡暂停与批量聚合等价'],
   ['accounting-policy-regression.cjs', 'A01 会计口径裁决落地（退款归属 / 结转 / 合同负债）'],
   ['finance-payroll-regression.cjs', '薪资计算回归'],
   ['deduction-count-regression.cjs', '撤销签到课时回滚数量（迁移 019）'],

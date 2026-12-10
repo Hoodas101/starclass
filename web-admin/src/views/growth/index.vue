@@ -658,7 +658,7 @@ import {
 } from '@/api/modules'
 import { exportXlsx } from '@/utils/xlsx'
 import { fetchAllPages } from '@/utils/fetchAll'
-import { relativeTime, relativeDue } from '@/utils/format'
+import { relativeTime, relativeDue, formatDate } from '@/utils/format'
 import EntityAvatar from '@/components/EntityAvatar.vue'
 import StatusDot from '@/components/StatusDot.vue'
 import ExportDialog from '@/components/ExportDialog.vue'
@@ -1388,11 +1388,6 @@ const loadSuggestions = async () => {
   }
 }
 
-const formatDate = (ts) => {
-  if (!ts) return '—'
-  const d = new Date(ts)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 
 const goStudents = (id) => router.push(`/students?focus=${id}`)
 

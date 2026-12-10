@@ -214,19 +214,16 @@ console.log('[8] 第五轮加固静态守卫')
     !!seg && confirmAt >= 0 && delAt > confirmAt && seg.includes('return'),
     'removeSuppression 的确认框必须在删除请求之前，且取消分支 return；否则误点即生效')
 
+  const hubComp = read(path.join(SRC, 'components/HubPage.vue'))
+  const hubWatchIdx = hubComp.indexOf('watch(route')
+  const hubWatchSeg = hubWatchIdx >= 0 ? hubComp.slice(hubWatchIdx, hubWatchIdx + 900) : ''
+  const hubCompOk = hubWatchSeg.includes('router.replace') && hubWatchSeg.includes('visibleTabs.value.some')
   const hubDir = path.join(SRC, 'views/hubs')
   const hubs = fs.readdirSync(hubDir).filter((f) => f.endsWith('Hub.vue'))
-  const bad = []
-  for (const h of hubs) {
-    const src = read(path.join(hubDir, h))
-    const idx = src.indexOf('watch(route')
-    const w = idx >= 0 ? src.slice(idx, idx + 900) : ''
-    // 初始化阶段的 onMounted 回退（B5）不能覆盖运行时 URL 变更，故必须检查 watch 段
-    if (!w.includes('router.replace') || !w.includes('visibleTabs.value.some')) bad.push(h)
-  }
-  rec('★ 5 个 Hub 运行时不可见页签回退 URL（U11）',
-    hubs.length === 5 && bad.length === 0,
-    `Hub 数 ${hubs.length}；缺运行时回退：[${bad.join(', ') || '无'}]`)
+  const bad = hubs.filter((h) => !read(path.join(hubDir, h)).includes('<HubPage'))
+  rec('★ 5 个 Hub 复用 HubPage 且具备运行时不可见页签回退 URL（U11）',
+    hubCompOk && hubs.length === 5 && bad.length === 0,
+    `HubPage=${hubCompOk} Hub 数=${hubs.length}；未复用：[${bad.join(', ') || '无'}]`)
 }
 
 // [9] 第六轮修复防复发守卫
@@ -301,13 +298,11 @@ console.log('\n[11] 表格配置写入权限')
       tag ? tag[0].slice(0, 120) : '未找到标签')
   }
 
-  for (const [f, guard] of [
-    ['views/orders/index.vue', 'if (!canSaveColumns.value) return'],
-    ['views/students/index.vue', 'if (!canSaveColumns.value) return'],
-  ]) {
+  for (const f of ['views/orders/index.vue', 'views/students/index.vue']) {
     const src = read(path.join(SRC, f))
-    rec(`${rel(path.join(SRC, f))} persistColumns 内含非管理员守卫`,
-      src.includes(guard), guard)
+    rec(`${rel(path.join(SRC, f))} 统一走 useTableKit（内置非管理员守卫）`,
+      src.includes('useTableKit(') && !src.includes('const persistColumns'),
+      '应复用 useTableKit 而非内联 persistColumns')
   }
 }
 

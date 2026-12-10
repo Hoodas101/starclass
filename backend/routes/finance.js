@@ -10,7 +10,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-const { success, fail, safeFail, isAdminReq } = require('../utils');
+const { success, fail, safeFail, isAdminReq, shanghaiNowParts, dayStartMs, dayEndInclusiveMs, shanghaiMonthEndMs } = require('../utils');
 
 // 退款归属时间（全站唯一口径）：优先 last_refunded_at（迁移 022 起记录「最后一次退款发生时间」），
 // 仅在历史行尚未回填（last_refunded_at=0）时回退到 updated_at（旧口径），
@@ -33,7 +33,7 @@ router.use((req, res, next) => {
 function toDayStart(v) {
   if (v == null || v === '') return NaN;
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(v))) {
-    const t = new Date(String(v) + 'T00:00:00').getTime();
+    const t = dayStartMs(String(v));
     return Number.isFinite(t) ? t : NaN;
   }
   const n = Number(v);
@@ -42,7 +42,7 @@ function toDayStart(v) {
 function toDayEnd(v) {
   if (v == null || v === '') return NaN;
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(v))) {
-    const t = new Date(String(v) + 'T23:59:59.999').getTime();
+    const t = dayEndInclusiveMs(String(v));
     return Number.isFinite(t) ? t : NaN;
   }
   const n = Number(v);
@@ -74,9 +74,9 @@ router.get('/summary', (req, res) => {
     if (range.error) return res.status(400).json(safeFail(range.error));
     let start, end;
     if (range.none) {
-      const now = new Date();
-      start = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-      end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999).getTime();
+      const { y, m1 } = shanghaiNowParts();
+      start = toDayStart(`${y}-${String(m1).padStart(2, '0')}-01`);
+      end = shanghaiMonthEndMs(y, m1);
     } else {
       start = range.start;
       end = range.end;
@@ -140,8 +140,8 @@ router.get('/summary', (req, res) => {
     // 教师课时费支出：仅统计已结算记录，按「薪资所属月份」归属（与 monthly 口径一致），
     // 避免次月结算上月工资时落在查询区间之外。
     const ymOf = (ms) => {
-      const d = new Date(ms);
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const d = new Date(ms + 8 * 3600000);
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
     };
     const monthsInRange = [];
     {
@@ -245,7 +245,7 @@ router.get('/monthly', (req, res) => {
     // P2-20：year 必须校验范围。此前 parseInt 失败即静默回退到今年 ——
     // 管理者查历史年报（传 20255 或 'abc'）时看到的是今年数据，且没有任何提示，
     // 属于「看起来查到了、其实查错了」的隐性错误。
-    let year = new Date().getFullYear();
+    let year = shanghaiNowParts().y;
     if (req.query.year !== undefined && req.query.year !== '') {
       const y = Number(req.query.year);
       if (!Number.isInteger(y) || y < 2000 || y > 2100) {
@@ -253,8 +253,8 @@ router.get('/monthly', (req, res) => {
       }
       year = y;
     }
-    const startMs = new Date(year, 0, 1).getTime();
-    const endMs = new Date(year, 11, 31, 23, 59, 59, 999).getTime();
+    const startMs = toDayStart(`${year}-01-01`);
+    const endMs = toDayEnd(`${year}-12-31`);
 
     // 与 summary 同口径：含已全额退款（status='refunded'）订单，其 refunded_amount 在同月冲减，
     // 否则出现「summary 扣了、monthly 没扣」的跨报表矛盾。RFND 退款流水行 paid_at 为 NULL 天然不入此表。
@@ -352,9 +352,8 @@ router.get('/by-product', (req, res) => {
     if (range.error) return res.status(400).json(safeFail(range.error));
     let start, end;
     if (range.none) {
-      const now = new Date();
-      start = new Date(now.getFullYear(), 0, 1).getTime();
-      end = now.getTime();
+      start = toDayStart(`${shanghaiNowParts().y}-01-01`);
+      end = Date.now();
     } else {
       start = range.start;
       end = range.end;
@@ -470,9 +469,8 @@ router.get('/by-sales', (req, res) => {
     if (range.error) return res.status(400).json(safeFail(range.error));
     let start, end;
     if (range.none) {
-      const now = new Date();
-      start = new Date(now.getFullYear(), 0, 1).getTime();
-      end = now.getTime();
+      start = toDayStart(`${shanghaiNowParts().y}-01-01`);
+      end = Date.now();
     } else {
       start = range.start;
       end = range.end;

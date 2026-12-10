@@ -20,7 +20,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-const { generateId, success, fail, safeFail, now, parsePagination, isCoachReq, canViewStudentData, getActor, recordAudit } = require('../utils');
+const { generateId, success, fail, safeFail, now, parsePagination, isValidDateStr, isCoachReq, canViewStudentData, getActor, recordAudit } = require('../utils');
 // 「在册」判据唯一来源（archived=0 且 status≠refunded）。SQL 中学员表别名为 s。
 const { ACTIVE_STUDENT_SQL } = require('../utils/student-state');
 
@@ -34,17 +34,7 @@ const RANGES = {
   shuttleRunS: { min: 1, max: 120, label: '折返跑(s)' },
 };
 
-/**
- * 校验 YYYY-MM-DD 是否为**真实存在**的日期。
- * 只跑正则不够：2015-02-29 会被 SQLite 宽松的 date() 静默归一成 2015-03-01 后入库，
- * 体测趋势的日期轴从此错一天。
- */
-function isValidDateStr(s) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const [y, m, d] = s.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
-}
+// isValidDateStr 已统一收口到 utils/index.js
 
 /** 校验可空数值字段：空值 → null；非空时必须是有限数且在范围内。 */
 function parseNum(raw, { min, max, label }) {

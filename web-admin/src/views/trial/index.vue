@@ -41,7 +41,7 @@
       <ListErrorState v-if="!loading && error" :error="error" @retry="loadData" />
       <template v-else>
         <!-- 列改由 kt.visibleDefs 驱动，接入排序 / 列宽 / 视图（与学员档案、销售表同一套能力） -->
-        <el-table :data="sortedRows" v-loading="loading" size="small">
+        <el-table :data="sortedRows" v-loading="loading" size="small" empty-text="暂无试听记录">
           <el-table-column
             v-for="col in visibleDefs"
             :key="col.key"
@@ -233,7 +233,7 @@ const props = defineProps({
   embedded: { type: Boolean, default: false },
 })
 import { ref, reactive, computed, onMounted } from 'vue'
-import dayjs from 'dayjs'
+import { formatDateTime as formatTime } from '@/utils/format'
 import { useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -368,7 +368,6 @@ const onFilterChange = () => {
   loadData()
 }
 
-const formatTime = (ts) => (ts ? dayjs(Number(ts)).format('YYYY-MM-DD HH:mm') : '—')
 
 const studentMeta = (row) => {
   const parts = []

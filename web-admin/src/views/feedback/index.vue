@@ -116,6 +116,7 @@ import dayjs from 'dayjs'
 import { getFeedback, updateFeedbackStatus, replyFeedback } from '@/api/modules'
 import { exportXlsx } from '@/utils/xlsx'
 import { fetchAllPages } from '@/utils/fetchAll'
+import { formatDateTime } from '@/utils/format'
 import ExportDialog from '@/components/ExportDialog.vue'
 import StatusDot from '@/components/StatusDot.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -128,7 +129,7 @@ const pageSize = ref(10)
 const total = ref(0)
 const exportDialogRef = ref(null)
 
-const formatDate = (v) => (v ? dayjs(Number(v)).format('YYYY-MM-DD HH:mm') : '-')
+const formatDate = (v) => formatDateTime(v, '-')
 
 const error = ref('')
 

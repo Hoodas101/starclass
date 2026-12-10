@@ -146,7 +146,7 @@
         </el-tooltip>
       </div>
       <div class="card table-container">
-        <el-table :data="rows" v-loading="loading" size="small">
+        <el-table :data="rows" v-loading="loading" size="small" empty-text="暂无统计数据">
           <el-table-column :label="$t('instructor')" min-width="100">
             <template #default="{ row }">
               <span class="coach-name">{{ row.name }}</span>
@@ -180,7 +180,7 @@
       </el-dialog>
 
       <!-- 教练详情抽屉 -->
-      <el-drawer v-model="detailVisible" :title="`${detailData?.teacher?.name || ''} · 课时明细（${monthLabel}）`" direction="rtl" size="720px">
+      <el-drawer v-model="detailVisible" :title="`${detailData?.teacher?.name || detailTarget?.name || ''} · 课时明细（${monthLabel}）`" direction="rtl" size="720px">
         <div v-if="detailData" class="drawer-head">
           <div class="drawer-stats">
             <div class="stat-item">
@@ -206,7 +206,7 @@
             <el-icon class="rule-card-arrow"><ArrowRight /></el-icon>
           </div>
         </div>
-        <el-table :data="detailData?.rows || []" max-height="520" empty-text="本月暂无排课" size="small">
+        <el-table :data="detailData?.rows || []" v-loading="detailLoading" max-height="520" empty-text="本月暂无排课" size="small">
           <el-table-column label="日期" min-width="110">
             <template #default="{ row }">{{ row.date }}</template>
           </el-table-column>
@@ -524,17 +524,25 @@ const saveRule = async () => {
 
 // ============ 教练详情抽屉 ============
 const detailVisible = ref(false)
+const detailLoading = ref(false)
 const detailData = ref(null)
 const detailTarget = ref(null)
+let detailSeq = 0
 
 const openDetailDrawer = async (row) => {
+  const seq = ++detailSeq
+  detailTarget.value = row
+  detailData.value = null
+  detailVisible.value = true
+  detailLoading.value = true
   try {
     const res = await getPayrollCoachDetail(row.teacherId, { month: month.value })
+    if (seq !== detailSeq) return
     detailData.value = res
-    detailTarget.value = row
-    detailVisible.value = true
   } catch (e) {
     // 拦截器已提示业务/网络错误
+  } finally {
+    if (seq === detailSeq) detailLoading.value = false
   }
 }
 
@@ -779,7 +787,7 @@ onMounted(() => {
 .self-card { background: var(--t-surface); border: 1px solid var(--t-line); border-radius: var(--t-radius-xl); padding: 24px; }
 .self-label { font-size: var(--t-fs-sm); font-weight: 600; color: var(--t-accent-text); }
 .self-nums { display: flex; align-items: baseline; gap: 8px; margin-top: var(--t-spacing-md); }
-.self-num { font-size: var(--t-fs-3xl); font-weight: 900; color: var(--t-text-1); font-variant-numeric: tabular-nums; line-height: 1.1; letter-spacing: -0.04em; }
+.self-num { font-size: var(--t-fs-3xl); font-weight: 700; color: var(--t-text-1); font-variant-numeric: tabular-nums; line-height: 1.1; letter-spacing: -0.04em; }
 .self-nums.people .self-num { color: var(--t-accent-strong); }
 .self-num-label { font-size: var(--t-fs-xs); color: var(--t-text-3); }
 .self-pay-card {
@@ -793,7 +801,7 @@ onMounted(() => {
 .self-pay-title { font-size: var(--t-fs-base); font-weight: 700; color: var(--t-text-1); }
 .self-pay-rule { font-size: var(--t-fs-sm); color: var(--t-accent-text); }
 .self-pay-nums { display: flex; align-items: baseline; gap: var(--t-spacing-md); margin-top: var(--t-spacing-sm); flex-wrap: wrap; }
-.self-pay-amount { font-size: var(--t-fs-3xl); font-weight: 900; color: var(--t-accent-strong); font-variant-numeric: tabular-nums; line-height: 1.1; letter-spacing: -0.04em; }
+.self-pay-amount { font-size: var(--t-fs-3xl); font-weight: 700; color: var(--t-accent-strong); font-variant-numeric: tabular-nums; line-height: 1.1; letter-spacing: -0.04em; }
 .self-pay-detail { font-size: var(--t-fs-xs); color: var(--t-text-2); }
 .self-tip { margin-top: var(--t-spacing-md); font-size: var(--t-fs-xs); color: var(--t-text-3); background: var(--t-surface); border: 1px solid var(--t-line); border-radius: var(--t-radius-xl); padding: var(--t-spacing-sm) var(--t-spacing-md); }
 </style>

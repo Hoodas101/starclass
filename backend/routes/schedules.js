@@ -1081,91 +1081,116 @@ router.get('/coach', (req, res) => {
   }
 });
 
-// 教练课时统计（课时费核算）：上课节数 + 上课人次（今天/本周/本月/本年/累计）
+// 批量教练课时统计（课时费核算）：上课节数 + 上课人次（今天/本周/本月/本年/累计）
+// 固定按东八区（UTC+8）计算日/周/月/年边界，将 N 位教练的 15×N 次 SQL 收敛为 2 次批量条件聚合。
 // monthOverride: 可选 'YYYY-MM'，指定时“本月”周期按所选月份计算（用于管理员/教练按月份查看课时）
-function coachStats(teacherId, monthOverride) {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = d.getMonth();
-  const today = formatDate(d);
-  const weekday = d.getDay();
-  const monday = new Date(d);
-  monday.setDate(d.getDate() - (weekday === 0 ? 6 : weekday - 1));
-  const sunday = new Date(monday);
-  sunday.setDate(monday.getDate() + 6);
-  const weekStart = formatDate(monday);
-  const weekEnd = formatDate(sunday);
+function batchCoachStats(teacherIds, monthOverride) {
+  const result = new Map();
+  const ids = [...new Set((teacherIds || []).filter(Boolean))];
+  if (!ids.length) return result;
+
+  const nowMs = Date.now();
+  const shNow = new Date(nowMs + 8 * 3600000);
+  const y = shNow.getUTCFullYear();
+  const m = shNow.getUTCMonth() + 1;
+  const today = formatDate(nowMs);
+  const weekday = shNow.getUTCDay();
+  const todayStart = new Date(`${today}T00:00:00+08:00`).getTime();
+  const weekStart = formatDate(todayStart - (weekday === 0 ? 6 : weekday - 1) * 86400000);
+  const weekEnd = formatDate(todayStart + (weekday === 0 ? 0 : 7 - weekday) * 86400000);
   let monthStart;
   let monthEnd;
   if (monthOverride && /^\d{4}-\d{2}$/.test(monthOverride)) {
     const [oy, om] = monthOverride.split('-').map(Number);
-    monthStart = formatDate(new Date(oy, om - 1, 1));
-    monthEnd = formatDate(new Date(oy, om, 0));
+    const lastDay = new Date(Date.UTC(oy, om, 0)).getUTCDate();
+    monthStart = `${oy}-${String(om).padStart(2, '0')}-01`;
+    monthEnd = `${oy}-${String(om).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
   } else {
-    monthStart = formatDate(new Date(y, m, 1));
-    monthEnd = formatDate(new Date(y, m + 1, 0));
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    monthStart = `${y}-${String(m).padStart(2, '0')}-01`;
+    monthEnd = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
   }
   const yearStart = `${y}-01-01`;
   const yearEnd = `${y}-12-31`;
 
-  // 与 utils/payroll.js 的计薪节数口径**同源**（该文件 lessonRows 的判定）：
-  //   · 计薪基数 = 实际授课：排了课却没有任何考勤记录，说明该课并未实际发生
-  //     （停课/改期/临时取消但未改状态），不计节数；「有考勤但学员全缺席」仍计
-  //     （教师确实到场）。故用 EXISTS 而非 attended > 0。
-  //   · 未来日期不产生应付：统一截断到今天（payroll 的 effectiveEnd 同款语义）。
-  // 此前 coachStats 只判 status != 'cancelled' 且不截断未来，导致同屏两处「节数」
-  // 互相矛盾（实测 2026-10 王教练 payroll=1 / coachstats=5）。此处对齐后两处同源。
-  // 说明：口径若需长期一致，理想做法是抽成 utils/payroll.js 导出的共享函数；
-  // 但该文件由另一位工程师维护，本次不跨文件改动，仅在此注释标注同源关系。
-  // 「已排课节数」与「计薪课次」是**两个不同的口径**，必须同时给出且分别命名：
-  // 只给一个数字时，前端把它同时当「排了多少」和「该发多少钱」用，于是同一屏出现
-  // 两个都叫「节」却不等的数字（实测 2026-10 王教练 1 vs 5），管理员无从解释。
-  //   · scheduledClasses = 排了且未取消的课（含未来、含尚未签到的）——回答「排了多少」
-  //   · classes          = 实际授课、参与计薪的课（有考勤、且不超过今天）——回答「该发多少」
-  // 后者与 utils/payroll.js 同源（PAYABLE_SCHEDULE_SQL / lessonRows 判据）。
   const clampEnd = (end) => (end > today ? today : end);
-  const calc = (start, end) => {
-    const endDate = clampEnd(end);
-    const scheduledClasses = db.prepare(`
-      SELECT COUNT(*) c FROM schedules s
-      WHERE s.teacher_id = ? AND s.status != 'cancelled' AND s.date >= ? AND s.date <= ?
-    `).get(teacherId, start, end).c;
-    const classes = db.prepare(`
-      SELECT COUNT(*) c FROM schedules s
-      WHERE s.teacher_id = ? AND s.status != 'cancelled' AND s.date >= ? AND s.date <= ?
-        AND EXISTS (SELECT 1 FROM attendances a WHERE a.schedule_id = s.id)
-    `).get(teacherId, start, endDate).c;
-    const students = db.prepare(`
-      SELECT COUNT(*) c FROM attendances a
-      JOIN schedules s ON s.id = a.schedule_id
-      WHERE s.teacher_id = ? AND s.status != 'cancelled'
-        AND a.status IN ('present','late') AND a.date >= ? AND a.date <= ?
-    `).get(teacherId, start, endDate).c;
-    return { classes, scheduledClasses, students };
-  };
+  const weekEndClamped = clampEnd(weekEnd);
+  const monthEndClamped = clampEnd(monthEnd);
+  const yearEndClamped = clampEnd(yearEnd);
 
-  const totalScheduledClasses = db.prepare(`
-    SELECT COUNT(*) c FROM schedules s
-    WHERE s.teacher_id = ? AND s.status != 'cancelled' AND s.date <= ?
-  `).get(teacherId, today).c;
-  const totalClasses = db.prepare(`
-    SELECT COUNT(*) c FROM schedules s
-    WHERE s.teacher_id = ? AND s.status != 'cancelled' AND s.date <= ?
-      AND EXISTS (SELECT 1 FROM attendances a WHERE a.schedule_id = s.id)
-  `).get(teacherId, today).c;
-  const totalStudents = db.prepare(`
-    SELECT COUNT(*) c FROM attendances a
+  const ph = ids.map(() => '?').join(',');
+  const schedRows = db.prepare(`
+    WITH s_base AS (
+      SELECT s.teacher_id, s.date,
+             EXISTS (SELECT 1 FROM attendances a WHERE a.schedule_id = s.id) AS has_att
+      FROM schedules s
+      WHERE s.teacher_id IN (${ph}) AND s.status != 'cancelled'
+    )
+    SELECT teacher_id,
+      SUM(CASE WHEN date >= ? AND date <= ? THEN 1 ELSE 0 END) AS today_sched,
+      SUM(CASE WHEN date >= ? AND date <= ? AND has_att THEN 1 ELSE 0 END) AS today_cls,
+      SUM(CASE WHEN date >= ? AND date <= ? THEN 1 ELSE 0 END) AS week_sched,
+      SUM(CASE WHEN date >= ? AND date <= ? AND has_att THEN 1 ELSE 0 END) AS week_cls,
+      SUM(CASE WHEN date >= ? AND date <= ? THEN 1 ELSE 0 END) AS month_sched,
+      SUM(CASE WHEN date >= ? AND date <= ? AND has_att THEN 1 ELSE 0 END) AS month_cls,
+      SUM(CASE WHEN date >= ? AND date <= ? THEN 1 ELSE 0 END) AS year_sched,
+      SUM(CASE WHEN date >= ? AND date <= ? AND has_att THEN 1 ELSE 0 END) AS year_cls,
+      SUM(CASE WHEN date <= ? THEN 1 ELSE 0 END) AS total_sched,
+      SUM(CASE WHEN date <= ? AND has_att THEN 1 ELSE 0 END) AS total_cls
+    FROM s_base
+    GROUP BY teacher_id
+  `).all(
+    ...ids,
+    today, today, today, today,
+    weekStart, weekEnd, weekStart, weekEndClamped,
+    monthStart, monthEnd, monthStart, monthEndClamped,
+    yearStart, yearEnd, yearStart, yearEndClamped,
+    today, today
+  );
+  const schedMap = new Map(schedRows.map((r) => [r.teacher_id, r]));
+
+  const stuRows = db.prepare(`
+    SELECT s.teacher_id,
+      SUM(CASE WHEN a.date >= ? AND a.date <= ? THEN 1 ELSE 0 END) AS today_stu,
+      SUM(CASE WHEN a.date >= ? AND a.date <= ? THEN 1 ELSE 0 END) AS week_stu,
+      SUM(CASE WHEN a.date >= ? AND a.date <= ? THEN 1 ELSE 0 END) AS month_stu,
+      SUM(CASE WHEN a.date >= ? AND a.date <= ? THEN 1 ELSE 0 END) AS year_stu,
+      SUM(CASE WHEN a.date <= ? THEN 1 ELSE 0 END) AS total_stu
+    FROM attendances a
     JOIN schedules s ON s.id = a.schedule_id
-    WHERE s.teacher_id = ? AND s.status != 'cancelled' AND a.status IN ('present','late')
-      AND a.date <= ?
-  `).get(teacherId, today).c;
+    WHERE s.teacher_id IN (${ph}) AND s.status != 'cancelled' AND a.status IN ('present','late')
+    GROUP BY s.teacher_id
+  `).all(
+    today, today,
+    weekStart, weekEndClamped,
+    monthStart, monthEndClamped,
+    yearStart, yearEndClamped,
+    today,
+    ...ids
+  );
+  const stuMap = new Map(stuRows.map((r) => [r.teacher_id, r]));
 
-  return {
-    today: calc(today, today),
-    week: calc(weekStart, weekEnd),
-    month: calc(monthStart, monthEnd),
-    year: calc(yearStart, yearEnd),
-    total: { classes: totalClasses, scheduledClasses: totalScheduledClasses, students: totalStudents },
+  for (const tid of ids) {
+    const sr = schedMap.get(tid) || {};
+    const ar = stuMap.get(tid) || {};
+    result.set(tid, {
+      today: { classes: sr.today_cls || 0, scheduledClasses: sr.today_sched || 0, students: ar.today_stu || 0 },
+      week: { classes: sr.week_cls || 0, scheduledClasses: sr.week_sched || 0, students: ar.week_stu || 0 },
+      month: { classes: sr.month_cls || 0, scheduledClasses: sr.month_sched || 0, students: ar.month_stu || 0 },
+      year: { classes: sr.year_cls || 0, scheduledClasses: sr.year_sched || 0, students: ar.year_stu || 0 },
+      total: { classes: sr.total_cls || 0, scheduledClasses: sr.total_sched || 0, students: ar.total_stu || 0 },
+    });
+  }
+  return result;
+}
+
+function coachStats(teacherId, monthOverride) {
+  return batchCoachStats([teacherId], monthOverride).get(teacherId) || {
+    today: { classes: 0, scheduledClasses: 0, students: 0 },
+    week: { classes: 0, scheduledClasses: 0, students: 0 },
+    month: { classes: 0, scheduledClasses: 0, students: 0 },
+    year: { classes: 0, scheduledClasses: 0, students: 0 },
+    total: { classes: 0, scheduledClasses: 0, students: 0 },
   };
 }
 
@@ -1286,13 +1311,14 @@ router.get('/admin/coach-stats', (req, res) => {
       return res.status(403).json(safeFail('仅管理员可查看全部教练课时统计'));
     }
     const teachers = db.prepare("SELECT id, name, phone, status, class_fee FROM teachers ORDER BY status, name").all();
+    const statsMap = batchCoachStats(teachers.map((t) => t.id), req.query.month);
     const list = teachers.map((t) => ({
       teacherId: t.id,
       name: t.name,
       phone: t.phone || '',
       status: t.status || 'active',
       classFee: Number(t.class_fee) || 0,
-      ...coachStats(t.id, req.query.month),
+      ...statsMap.get(t.id),
     }));
     res.json(success({ list }));
   } catch (err) {
@@ -1634,6 +1660,7 @@ router.get('/:id', (req, res) => {
 
     const existing = db.prepare('SELECT * FROM schedules WHERE id = ?').get(id);
     if (!existing) return res.json(fail('排期不存在'));
+    if (existing.status === 'cancelled') return res.json(fail('已取消的排期不可修改或恢复'));
 
     // 教练归属校验：非管理员只能修改本人授课的排期。
     // 排期含 price_per_class（直接影响薪资核算），放开任意教练互改等于互改工资。
@@ -1788,6 +1815,8 @@ router.get('/:id', (req, res) => {
     const actor = getActor(req);
     let innerConflict = null;
     db.transaction(() => {
+      const fresh = db.prepare('SELECT status FROM schedules WHERE id = ?').get(id);
+      if (!fresh || fresh.status === 'cancelled') { innerConflict = '已取消的排期不可修改或恢复'; return; }
       const conflict2 = checkConflict({
         teacherId: checkTeacherId,
         classroomId: checkClassroomId,
@@ -1855,18 +1884,23 @@ router.delete('/:id', (req, res) => {
     const t = now();
     const actor = getActor(req);
     let revertResult = null;
+    let alreadyCancelled = false;
     db.transaction(() => {
+      const claimed = db.prepare("UPDATE schedules SET status = 'cancelled', updated_at = ? WHERE id = ? AND status != 'cancelled'").run(t, id);
+      if (claimed.changes === 0) { alreadyCancelled = true; return; }
       revertResult = revertScheduleAttendances({
         scheduleId: id,
         actorId: actor.id,
         actorRole: actor.role,
         reason: '活动取消，回滚已签到学员的课时与积分',
       });
-      db.prepare("UPDATE schedules SET status = 'cancelled', updated_at = ? WHERE id = ?").run(t, id);
       // 级联处理报名记录（置为取消，避免孤儿报名残留）
       db.prepare("UPDATE enrollments SET status = 'cancelled', updated_at = ? WHERE schedule_id = ? AND status = 'active'").run(t, id);
       db.prepare("UPDATE schedules SET enrolled_count = 0 WHERE id = ? AND status = 'cancelled'").run(id);
-    })();
+    }).immediate();
+    if (alreadyCancelled) {
+      return res.json(fail('该排期已取消，无需重复操作'));
+    }
 
     // 通知必须在事务提交成功之后发送：先发通知后落库时，事务一旦失败，数据库里活动仍照常进行，
     // 家长却已收到「已取消」，通知与事实不符；管理员重试还会再推一条重复通知。

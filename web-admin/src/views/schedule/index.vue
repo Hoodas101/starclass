@@ -428,7 +428,7 @@
       <div class="rules-hint">
         修改或停用规则<b>不会自动重排</b>已生成的排期，仅对此后新建的排期生效。
       </div>
-      <el-table :data="rules" v-loading="rulesLoading" size="small">
+      <el-table :data="rules" v-loading="rulesLoading" size="small" empty-text="暂无周期排课规则">
         <el-table-column label="活动" min-width="130" show-overflow-tooltip>
           <template #default="{ row }">{{ row.course_name || row.course_id || '—' }}</template>
         </el-table-column>

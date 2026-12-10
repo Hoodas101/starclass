@@ -5,6 +5,21 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.0.12] - 2026-12-09
+
+### 架构瘦身与后端性能/安全加固
+- **后端 HTTP 安全与性能底座（`server.js`）**：新增 `Permissions-Policy` 安全响应头、基于原生 `zlib` 的动态 Gzip 压缩中间件、限流表防 IP 洪水驱逐上限（`MAX_RATE_MAP_SIZE = 50000`）、静态资源缓存头及 `keepAliveTimeout` / `headersTimeout` 连接超时加固。
+- **后端路由瘦身与不变量守护**：收敛重复业务查询与 UTC+8 时区口径，修复列表 N+1 查询，新增性质测试反例回归套件 `backend/tests/property/invariants-counterexamples.property.cjs`（后端全量 61/61 套件、367 PASS / 0 FAIL / 0 WARN）。
+- **前端架构收敛**：抽离通用 `<HubPage>` 组件收敛 5 个 Hub 页面，统一 `useTableKit` 表格工具栏接入；`request.js` 新增并发读请求去重与网络错误提示节流；`main.js` 补充全局 `errorHandler` 与 `unhandledrejection` 异常兜底。
+
+### Luminous Studio 界面重构与全站体验精修
+- **设计系统与组件精修**：重塑 `variables.scss` 与 `index.scss` 视觉令牌与层级，补齐 `.el-alert` 四色语义提醒体系、`.el-table` 表头/斑马纹/悬停精修与磨砂 `.el-message` 提示；全站 6 处过重 `font-weight: 900` 统一收敛为 `700`。
+- **提醒中心与通知体验**：顶栏通知抽屉升级 60s 智能轮询（切后台暂停）、未读角标上限 `:max="99"`、全部/未读筛选切换与优先级胶囊标签；通知中心页补充已读率进度条与 `loadSeq` 竞态防抖；主工作区锁定 `min-height: calc(100vh - 60px)` 消除页面底色断层。
+- **重点页面深度排查修复**：
+  - **系统设置页**：统一分节标题层级（`18px`）、补齐左侧导航悬停态、移除重复 `.unit-text` 样式、去掉审计表格冗余纵向边框、压缩备份表格尺寸为 `small`、收敛日期格式化并加 `auditLoadSeq` 竞态锁。
+  - **课时统计页**：详情抽屉改为即时打开 + `detailLoading` 骨架加载态 + `detailSeq` 竞态防串行。
+  - **全站空状态上下文语义化**：为考勤、课时统计、财务、请假、通知、订单、积分、排期、试听等 9 个核心页面配置语义化 `empty-text`。
+
 ## [1.0.11] - 2026-12-08
 
 - **看板聚合优化**：`netRevenue` 8 个通用区间合并为一次条件聚合，`salesRanking` 月/周/年

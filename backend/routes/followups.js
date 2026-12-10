@@ -12,7 +12,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-const { generateId, success, fail, safeFail, getOpenId, now, parsePagination, hasPerm, getReqUser, escapeLike, isAdminReq } = require('../utils');
+const { generateId, success, fail, safeFail, getOpenId, now, dayStartMs, dayEndInclusiveMs, parsePagination, hasPerm, getReqUser, escapeLike, isAdminReq } = require('../utils');
 const {
   generateRenewalNotifications,
   EXPIRY_WINDOWS,
@@ -298,14 +298,14 @@ router.get('/', (req, res) => {
     if (req.query.startDate) {
       const v = String(req.query.startDate);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return res.json(fail('开始日期格式应为 YYYY-MM-DD'));
-      const t = new Date(v + 'T00:00:00').getTime();
+      const t = dayStartMs(v);
       if (!Number.isFinite(t)) return res.json(fail('开始日期不合法'));
       where.push('due_at >= ?'); params.push(t);
     }
     if (req.query.endDate) {
       const v = String(req.query.endDate);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return res.json(fail('结束日期格式应为 YYYY-MM-DD'));
-      const t = new Date(v + 'T23:59:59.999').getTime();
+      const t = dayEndInclusiveMs(v);
       if (!Number.isFinite(t)) return res.json(fail('结束日期不合法'));
       where.push('due_at <= ?'); params.push(t);
     }

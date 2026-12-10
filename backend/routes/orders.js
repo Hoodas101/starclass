@@ -10,7 +10,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 // 管理员判断统一来自 utils（此前各路由各自复制实现）
-const { generateId, success, fail, safeFail, getOpenId, now, parsePagination, hasPerm, getReqUser, calcCardExpiresAt, formatDate, normalizeDateInput, recordAudit, isAdminReq } = require('../utils');
+const { generateId, success, fail, safeFail, getOpenId, now, parsePagination, hasPerm, getReqUser, calcCardExpiresAt, formatDate, dayStartMs, dayEndMs, monthStartMs, nextMonthStartMs, yearStartMs, nextYearStartMs, fileRowOf, normalizeDateInput, recordAudit, isAdminReq } = require('../utils');
 const { parseItems } = require('../utils/items');
 // 退费规则引擎已抽到 utils/refund：refund-preview / refund / 退卡（membership）共用同一口径
 const { computeRefundSuggestion } = require('../utils/refund');
@@ -97,20 +97,8 @@ function canOperateOrder(req, order) {
   return false;
 }
 
-// E3：把 date(paid_at/1000,'unixepoch','localtime') 这类表达式谓词改写为 paid_at 的毫秒区间比较。
-// 函数包裹的列用不上索引 → 每次 /stats 与订单列表筛选都对 orders 全表扫描；
-// 016 迁移建的 idx_orders_paid_at 只在裸列比较下才会被选中。
-// paid_at 存的是 epoch 毫秒整数；区间取半开 [start, end)，与原来的 date(...) 比较等价。
-const dayStartMs = (d) => new Date(`${d}T00:00:00`).getTime();        // 'YYYY-MM-DD' 当日 00:00 本地
-const dayEndMs = (d) => dayStartMs(d) + 86400000;                      // 次日 00:00（开区间上界）
-const monthStartMs = (ym) => new Date(`${ym}-01T00:00:00`).getTime();  // 'YYYY-MM' 当月 1 日 00:00
-const nextMonthStartMs = (ym) => {
-  const [y, m] = ym.split('-').map(Number);
-  const nm = m === 12 ? 1 : m + 1;
-  return new Date(`${m === 12 ? y + 1 : y}-${String(nm).padStart(2, '0')}-01T00:00:00`).getTime();
-};
-const yearStartMs = (y) => new Date(`${y}-01-01T00:00:00`).getTime();
-const nextYearStartMs = (y) => new Date(`${Number(y) + 1}-01-01T00:00:00`).getTime();
+// 日期毫秒边界（dayStartMs/dayEndMs/monthStartMs/nextMonthStartMs/yearStartMs/nextYearStartMs）
+// 已统一收口到 utils/index.js 并固定东八区（UTC+8），用于 paid_at 裸列区间查询命中 idx_orders_paid_at。
 
 // refunded_amount / salesperson / remark / is_1v1 列已收编至 migrations/011
 
@@ -485,15 +473,7 @@ router.post('/', (req, res) => {
  * 兼容会计负数写法 (100.00) → -100。
  * @returns {{ok: boolean, value?: number, raw: string}}
  */
-/**
- * 导入行的「文件行号」：前端 csvToObjects 会给每条提交对象挂上原始文件行号 `_fileRow`
- *（含被跳过的标题行）。此前后端用 `idx + 2` 按提交数组下标推算，而必填缺失行会被前端先丢弃，
- * 缺失行夹在中间时偏移逐行累积，用户按提示回 Excel 找不到那一行。
- */
-const fileRowOf = (r, idx) => {
-  const n = Number(r && r._fileRow);
-  return Number.isFinite(n) && n > 0 ? n : idx + 2;
-};
+// fileRowOf 已统一收口到 utils/index.js
 
 function parseMoneyLoose(input) {
   const raw = String(input == null ? '' : input).trim();
@@ -643,7 +623,7 @@ router.post('/import', (req, res) => {
             failed.push({ row: fileRowOf(r, idx), reason: `购买日期无法识别：${pd.reason}` });
             return;
           }
-          const ms = new Date(pd.value + 'T12:00:00').getTime();
+          const ms = new Date(pd.value + 'T12:00:00+08:00').getTime();
           if (!Number.isFinite(ms)) {
             failed.push({ row: fileRowOf(r, idx), reason: `购买日期无法识别：${pd.reason || '解析失败'}` });
             return;
@@ -660,7 +640,7 @@ router.post('/import', (req, res) => {
         }
         // 入账时间必须是合理历史区间：允许导入历史台账，但拒绝未来日期（会篡改未来月份报表）
         // 与过早日期（1900 年会让摊销/月报出现极端值）。此前接受 1900–2999 任意日期。
-        const _minPaid = new Date('2000-01-01T00:00:00').getTime();
+        const _minPaid = dayStartMs('2000-01-01');
         const _maxPaid = Date.now() + 86400000;
         if (paidTs < _minPaid || paidTs > _maxPaid) {
           failed.push({ row: fileRowOf(r, idx), reason: '购买日期需在 2000-01-01 至今天之间' });

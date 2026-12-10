@@ -28,7 +28,7 @@
           </el-tooltip>
 
           <!-- 通知 -->
-          <el-badge :value="unreadCount" :hidden="unreadCount === 0" class="header-icon">
+          <el-badge :value="unreadCount" :max="99" :hidden="unreadCount === 0" class="header-icon">
             <!-- aria-label 供屏幕阅读器识别；@click 从 el-icon 上移到 el-button
                  （原先点击区只有 20px 图标大小，不符合 44px 触控目标） -->
             <el-button text aria-label="通知" @click="openNotices">
@@ -40,8 +40,11 @@
           <el-dropdown trigger="click" @command="handleCommand">
             <div class="user-trigger">
               <EntityAvatar :name="userStore.userName" size="sm" tone="accent" />
-              <span class="user-name">{{ userStore.userName }}</span>
-              <el-icon :size="12"><CaretBottom /></el-icon>
+              <div class="user-meta">
+                <span class="user-name">{{ userStore.userName }}</span>
+                <span class="user-role">{{ $roleLabel(userStore.userRole) }}</span>
+              </div>
+              <el-icon :size="12" class="user-caret"><CaretBottom /></el-icon>
             </div>
             <template #dropdown>
               <el-dropdown-menu>
@@ -127,23 +130,39 @@
       </main>
     </div>
 
-    <!-- 通知抽屉 -->
+    <!-- 通知抽屉（提醒栏） -->
     <el-drawer v-model="noticeDrawer" size="420px" class="notice-drawer">
       <template #header>
         <div class="notice-drawer-header">
-          <span class="notice-drawer-title">消息通知</span>
-          <el-button v-if="notices.length" text type="primary" size="small" @click="markAllRead">
-            全部已读
-          </el-button>
+          <div class="notice-drawer-title-wrap">
+            <span class="notice-drawer-title">消息通知</span>
+            <span v-if="unreadCount > 0" class="notice-unread-pill">{{ unreadCount }} 未读</span>
+          </div>
+          <div class="notice-drawer-actions">
+            <el-tooltip content="刷新通知" placement="bottom">
+              <el-button text size="small" class="notice-refresh-btn" aria-label="刷新通知" :loading="noticeLoading" @click="refreshNotices">
+                <el-icon v-if="!noticeLoading" :size="15"><Refresh /></el-icon>
+              </el-button>
+            </el-tooltip>
+            <el-button v-if="unreadCount > 0" text type="primary" size="small" @click="markAllRead">
+              全部已读
+            </el-button>
+          </div>
         </div>
       </template>
+      <div class="notice-filter-bar">
+        <el-radio-group v-model="noticeFilter" size="small">
+          <el-radio-button value="all">全部 ({{ notices.length }})</el-radio-button>
+          <el-radio-button value="unread">未读 ({{ unreadInDrawer }})</el-radio-button>
+        </el-radio-group>
+      </div>
       <div v-loading="noticeLoading" class="notice-body">
-        <div v-if="!noticeLoading && notices.length === 0" class="notice-empty">
-          <el-icon :size="40" color="var(--t-text-faint)"><Bell /></el-icon>
-          <p>暂无通知</p>
+        <div v-if="!noticeLoading && displayedNotices.length === 0" class="notice-empty">
+          <el-icon :size="36" color="var(--t-text-faint)"><Bell /></el-icon>
+          <p>{{ noticeFilter === 'unread' ? '全部通知已读' : '暂无通知' }}</p>
         </div>
         <div role="button" tabindex="0"
-          v-for="n in notices"
+          v-for="n in displayedNotices"
           :key="n.id"
           class="notice-item"
           :class="{ unread: !n.isRead }"
@@ -151,16 +170,24 @@
         >
           <span class="notice-item-dot" :class="'p-' + (n.priority || 'normal')"></span>
           <div class="notice-item-main">
-            <div class="notice-item-title">{{ n.title }}</div>
-            <div class="notice-item-summary">{{ n.summary }}</div>
-            <div class="notice-item-time">{{ formatNoticeTime(n.createdAt) }}</div>
+            <div class="notice-item-head">
+              <span class="notice-item-title">{{ n.title }}</span>
+              <span v-if="n.priority === 'urgent' || n.priority === 'important'" class="notice-priority-pill" :class="'p-' + n.priority">
+                {{ n.priority === 'urgent' ? '紧急' : '重要' }}
+              </span>
+            </div>
+            <div v-if="n.summary" class="notice-item-summary">{{ n.summary }}</div>
+            <div class="notice-item-meta">
+              <span class="notice-item-time">{{ relativeTime(n.createdAt) }}</span>
+              <span v-if="!n.isRead" class="notice-item-unread-text">未读</span>
+            </div>
           </div>
           <span v-if="!n.isRead" class="notice-item-unread"></span>
         </div>
       </div>
       <template #footer>
         <div class="notice-footer">
-          <el-button type="primary" plain @click="goNotifications">通知中心</el-button>
+          <el-button type="primary" plain @click="goNotifications">进入通知中心</el-button>
         </div>
       </template>
     </el-drawer>
@@ -234,6 +261,10 @@
             </div>
           </template>
         </div>
+        <div class="quick-footer">
+          <span><kbd>↵</kbd> 打开</span>
+          <span><kbd>Esc</kbd> 关闭</span>
+        </div>
       </div>
     </el-dialog>
   </div>
@@ -268,8 +299,10 @@ import {
   TrendCharts,
   Star,
   Avatar,
-  CaretBottom
+  CaretBottom,
+  Refresh
 } from '@element-plus/icons-vue'
+import { relativeTime } from '@/utils/format'
 
 const iconMap = {
   DataAnalysis,
@@ -320,8 +353,11 @@ const themeTip = computed(() => `主题：${THEME_LABELS[themeMode.value]}（点
 // ============================================
 const noticeDrawer = ref(false)
 const noticeLoading = ref(false)
+const noticeFilter = ref('all')
 const notices = ref([])
 const unreadCount = ref(0)
+const unreadInDrawer = computed(() => notices.value.filter((n) => !n.isRead).length)
+const displayedNotices = computed(() => (noticeFilter.value === 'unread' ? notices.value.filter((n) => !n.isRead) : notices.value))
 const orgName = ref('管理中心')
 // 机构 Logo：与机构名一同从 settings.org_info 读取。此前侧边栏只读名称、图标写死为 School，
 // 机构上传的 Logo 在侧边栏看不到 → 品牌定制形同虚设（只有设置页能预览）。
@@ -355,14 +391,18 @@ const loadUnread = async () => {
     const res = await getNoticeUnreadCount()
     unreadCount.value = res?.count || 0
   } catch (e) {
-    unreadCount.value = 0
+    // 网络瞬断时保留当前角标，避免误清零
   }
+}
+
+const refreshNotices = () => {
+  loadNotices()
+  loadUnread()
 }
 
 const openNotices = () => {
   noticeDrawer.value = true
-  loadNotices()
-  loadUnread()
+  refreshNotices()
 }
 
 const readNotice = async (n) => {
@@ -385,17 +425,6 @@ const markAllRead = async () => {
   notices.value.forEach((n) => { n.isRead = true })
   unreadCount.value = 0
   ElMessage.success('已全部标记为已读')
-}
-
-const formatNoticeTime = (ts) => {
-  if (!ts) return ''
-  const d = new Date(ts)
-  const now = Date.now()
-  const diff = now - ts
-  if (diff < 60 * 1000) return '刚刚'
-  if (diff < 3600 * 1000) return `${Math.floor(diff / 60000)} 分钟前`
-  if (diff < 24 * 3600 * 1000) return `${Math.floor(diff / 3600000)} 小时前`
-  return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
 const goNotifications = () => {
@@ -518,10 +547,20 @@ const onNavKeydown = (e) => {
   }
 }
 
+let unreadPollTimer = null
+const onVisibilityChange = () => {
+  if (!document.hidden && userStore.isLoggedIn) loadUnread()
+}
+
 onMounted(() => {
   loadUnread()
   loadOrgName()
   window.addEventListener('keydown', onGlobalKeydown)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  // 60s 轻量轮询未读角标（标签页隐藏时跳过，零无效请求）
+  unreadPollTimer = setInterval(() => {
+    if (!document.hidden && userStore.isLoggedIn) loadUnread()
+  }, 60 * 1000)
   narrowMedia = window.matchMedia('(max-width: 768px)')
   syncNarrow(narrowMedia)
   narrowMedia.addEventListener('change', syncNarrow)
@@ -529,6 +568,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  clearInterval(unreadPollTimer)
   clearTimeout(quickTimer) // 布局卸载后不再触发待执行的搜索请求
   narrowMedia?.removeEventListener('change', syncNarrow)
 })
@@ -579,39 +620,41 @@ const handleCommand = async (command) => {
 }
 
 // ============================================
-// 侧边栏
+// 侧边栏（200px 宽舒展布局 + 左侧高亮游标）
 // ============================================
 .sidebar {
-  width: 160px;
-  background: var(--t-bg-elev);
+  width: 200px;
+  background: var(--t-surface);
   border-right: 1px solid var(--t-line);
   display: flex;
   flex-direction: column;
   transition: width var(--t-dur-base) var(--t-ease-standard);
   position: fixed;
-  top: 56px;
+  top: 60px;
   left: 0;
   bottom: 0;
   z-index: 100;
 
   &.collapsed {
-    width: 64px;
-
-    
+    width: 68px;
 
     .sidebar-menu {
       width: 100%;
 
       :deep(.el-menu--collapse) {
         width: 100%;
-        --el-menu-collapse-width: 64px;
+        --el-menu-collapse-width: 68px;
       }
 
       :deep(.el-menu-item) {
-        margin: 2px 0 !important;
+        margin: 3px 10px !important;
         padding: 0 !important;
         justify-content: center;
-        width: 100%;
+        width: calc(100% - 20px);
+
+        &::before {
+          display: none;
+        }
 
         .el-menu-tooltip__trigger {
           width: 100%;
@@ -626,12 +669,11 @@ const handleCommand = async (command) => {
     }
 
     .sidebar-footer {
-      padding: 8px 0;
+      padding: 10px;
     }
   }
 }
 
-// 导航地标容器：承接 .sidebar 的 flex:1，内部仍由 .sidebar-menu 滚动
 .sidebar-nav {
   flex: 1;
   min-height: 0;
@@ -641,65 +683,86 @@ const handleCommand = async (command) => {
 
 .sidebar-menu {
   flex: 1;
-  padding: 8px 0;
+  padding: 12px 0;
   background: transparent;
   border: none;
   overflow-y: auto;
 
-  // 键盘焦点可见性：roving tabindex 把焦点落在 li 上，需明确焦点环
   &:focus-visible,
   :deep(.el-menu-item:focus-visible) {
     outline: var(--focus-ring);
-    outline-offset: var(--focus-offset);
     outline-offset: -2px;
-    border-radius: 8px;
+    border-radius: 10px;
   }
 
   :deep(.el-menu-item) {
     color: var(--t-text-2);
-    height: 40px;
-    line-height: 40px;
+    height: 42px;
+    line-height: 42px;
     font-size: var(--t-fs-base);
     font-weight: 500;
-    margin: 2px 8px;
-    border-radius: 8px;
-    transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s var(--t-ease-standard);
+    margin: 3px 10px !important;
+    padding: 0 14px !important;
+    border-radius: 10px !important;
+    transition: background-color 0.16s ease, color 0.16s ease;
 
-      .el-icon {
+    .el-icon {
       width: 20px;
-      margin-right: 8px;
+      margin-right: 10px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: var(--t-fs-lg);
+      font-size: 17px;
+      color: var(--t-text-3);
+      transition: color 0.16s ease;
     }
 
     &:hover {
-      background: var(--t-surface) !important;
-      color: var(--t-text-1);
+      background: var(--t-surface-hover) !important;
+      color: var(--t-text-1) !important;
+
+      .el-icon {
+        color: var(--t-text-1);
+      }
     }
 
     &.is-active {
       background: var(--t-accent-bg) !important;
-      color: var(--t-accent-strong) !important;
+      color: var(--t-accent-text) !important;
       font-weight: 600;
       position: relative;
+
+      &::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 10px;
+        bottom: 10px;
+        width: 3px;
+        border-radius: 0 3px 3px 0;
+        background: var(--t-accent);
+      }
+
+      .el-icon {
+        color: var(--t-accent);
+      }
     }
   }
 }
 
 .sidebar-footer {
-  padding: 16px;
+  padding: 12px;
   border-top: 1px solid var(--t-line);
 
   .collapse-btn {
     width: 100%;
-    height: 40px;
+    height: 36px;
+    border-radius: 8px;
     color: var(--t-text-3);
 
     &:hover {
       color: var(--t-text-1);
-      background: var(--t-surface);
+      background: var(--t-surface-hover);
     }
   }
 }
@@ -709,28 +772,30 @@ const handleCommand = async (command) => {
 // ============================================
 .main-content {
   flex: 1;
-  margin-left: 160px;
-  padding-top: 56px;
+  margin-left: 200px;
+  padding-top: 60px;
   display: flex;
   flex-direction: column;
   transition: margin-left var(--t-dur-base) var(--t-ease-standard);
   min-width: 0;
 
   .sidebar.collapsed ~ & {
-    margin-left: 64px;
+    margin-left: 68px;
   }
 }
 
 // ============================================
-// Header
+// 顶栏（毛玻璃悬浮态）
 // ============================================
 .header {
-  height: 56px;
-  background: var(--t-bg-elev);
+  height: 60px;
+  background: var(--t-glass-bg, var(--t-surface));
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px;
+  padding: 0 24px;
   border-bottom: 1px solid var(--t-line);
   position: fixed;
   top: 0;
@@ -742,14 +807,14 @@ const handleCommand = async (command) => {
 .header-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 56px;
+  gap: 11px;
+  height: 60px;
 
   .logo-icon {
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-    background: var(--t-accent);
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--t-btn-primary-bg, var(--t-accent));
     color: #fff;
     display: flex;
     align-items: center;
@@ -757,14 +822,20 @@ const handleCommand = async (command) => {
     flex-shrink: 0;
     box-shadow: var(--t-elevation-accent);
 
-    // 机构 Logo：铺满 24px 方块并保持比例（白底 Logo 用 contain 不裁切）
     .logo-img {
       width: 100%;
       height: 100%;
       object-fit: contain;
-      border-radius: 6px;
+      border-radius: 8px;
       display: block;
     }
+  }
+
+  .logo-text {
+    font-size: var(--t-fs-lg);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--t-text-1);
   }
 }
 
@@ -896,23 +967,63 @@ const handleCommand = async (command) => {
   padding: 28px 0;
 }
 
+.quick-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--t-line);
+  font-size: var(--t-fs-2xs);
+  color: var(--t-text-3);
+
+  kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    margin-right: 4px;
+    border-radius: 4px;
+    border: 1px solid var(--t-line-strong);
+    background: var(--t-bg-alt);
+    font-family: inherit;
+    font-size: var(--t-fs-2xs);
+    color: var(--t-text-2);
+  }
+}
+
 .user-trigger {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  border-radius: var(--t-radius-lg);
+  gap: 9px;
+  padding: 4px 10px 4px 5px;
+  border-radius: var(--t-radius-full);
+  border: 1px solid transparent;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
 
   &:hover {
-    background: var(--t-surface);
+    background: var(--t-surface-hover);
+    border-color: var(--t-line);
+  }
+
+  .user-meta {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
   }
 
   .user-name {
-    font-size: var(--t-fs-base);
-    font-weight: 500;
+    font-size: var(--t-fs-sm);
+    font-weight: 600;
     color: var(--t-text-1);
+  }
+
+  .user-role {
+    font-size: 11px;
+    color: var(--t-text-3);
+  }
+
+  .user-caret {
+    color: var(--t-text-3);
   }
 }
 
@@ -923,30 +1034,72 @@ const handleCommand = async (command) => {
   flex: 1;
   padding: 24px 32px;
   background: transparent;
-  min-height: calc(100vh - 56px);
+  min-height: calc(100vh - 60px);
   min-width: 0;
 }
 
 // ============================================
-// 通知抽屉
+// 通知抽屉（提醒栏）
 // ============================================
 .notice-drawer-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
+  gap: 8px;
+}
+
+.notice-drawer-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .notice-drawer-title {
   font-size: var(--t-fs-xl);
   font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--t-text-1);
+}
+
+.notice-unread-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--t-radius-full);
+  background: color-mix(in srgb, var(--t-danger) 12%, transparent);
+  color: var(--t-danger-text);
+  font-size: var(--t-fs-2xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.notice-drawer-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.notice-refresh-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0 !important;
+  color: var(--t-text-3);
+
+  &:hover {
+    color: var(--t-text-1);
+    background: var(--t-surface-hover);
+  }
+}
+
+.notice-filter-bar {
+  margin-bottom: 14px;
 }
 
 .notice-body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   min-height: 200px;
 }
 
@@ -955,22 +1108,22 @@ const handleCommand = async (command) => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  padding: 60px 0;
+  gap: 10px;
+  padding: 64px 0;
   color: var(--t-text-3);
-  font-size: var(--t-fs-base);
+  font-size: var(--t-fs-sm);
 }
 
 .notice-item {
   display: flex;
   gap: 12px;
   padding: 14px 16px;
-  border-radius: 8px;
+  border-radius: var(--t-radius-lg);
   background: var(--t-surface);
   border: 1px solid var(--t-line);
   cursor: pointer;
   position: relative;
-  transition: background-color 0.2s ease, border-color 0.2s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
 
   &:hover {
     background: var(--t-surface-hover);
@@ -984,15 +1137,15 @@ const handleCommand = async (command) => {
 }
 
 .notice-item-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--t-text-faint);
   margin-top: 7px;
   flex-shrink: 0;
 
-  &.p-urgent { background: var(--t-danger, var(--t-danger)); }
-  &.p-important { background: var(--t-warning, var(--t-warning)); }
+  &.p-urgent { background: var(--t-danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--t-danger) 18%, transparent); }
+  &.p-important { background: var(--t-warning); }
   &.p-normal { background: var(--t-accent); }
 }
 
@@ -1001,36 +1154,77 @@ const handleCommand = async (command) => {
   min-width: 0;
 }
 
+.notice-item-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  padding-right: 14px;
+}
+
 .notice-item-title {
   font-size: var(--t-fs-base);
   font-weight: 600;
   color: var(--t-text-1);
   line-height: 1.4;
-  margin-bottom: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notice-priority-pill {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: var(--t-radius-full);
+  font-size: var(--t-fs-2xs);
+  font-weight: 600;
+  line-height: 1.4;
+
+  &.p-urgent {
+    background: color-mix(in srgb, var(--t-danger) 12%, transparent);
+    color: var(--t-danger-text);
+  }
+
+  &.p-important {
+    background: color-mix(in srgb, var(--t-warning) 14%, transparent);
+    color: var(--t-warning-text);
+  }
 }
 
 .notice-item-summary {
   font-size: var(--t-fs-xs);
   color: var(--t-text-2);
-  line-height: 1.5;
+  line-height: 1.55;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
+.notice-item-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
 .notice-item-time {
   font-size: var(--t-fs-2xs);
-  color: var(--t-text-faint);
-  margin-top: 6px;
+  color: var(--t-text-3);
+}
+
+.notice-item-unread-text {
+  font-size: var(--t-fs-2xs);
+  font-weight: 600;
+  color: var(--t-accent-text);
 }
 
 .notice-item-unread {
   position: absolute;
-  top: 14px;
+  top: 16px;
   right: 14px;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--t-danger);
 }
@@ -1044,20 +1238,16 @@ const handleCommand = async (command) => {
 // 响应式
 @media (max-width: 768px) {
   .sidebar {
-    width: 64px;
+    width: 68px;
   }
 
   .main-content {
-    margin-left: 64px;
+    margin-left: 68px;
   }
 
-  // 375px 顶栏溢出修复：此前 .header scrollWidth 409 / clientWidth 375，
-  // 右侧的用户菜单（个人设置/退出登录）被挤出视口且无法横向滚到；
-  // .logo-text 还被压成 14px 宽的竖排文字。窄屏下隐藏这些纯装饰/次要文本，
-  // 并给头部与右侧容器 min-width:0 允许收缩。
   .header {
     padding: 0 12px;
-    height: 56px;
+    height: 60px;
     min-width: 0;
     gap: 8px;
   }
@@ -1075,7 +1265,7 @@ const handleCommand = async (command) => {
   .logo-text,
   .quick-switch-text,
   .quick-kbd,
-  .user-name {
+  .user-meta {
     display: none;
   }
 

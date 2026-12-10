@@ -327,12 +327,57 @@ function now() {
  * @returns {string}
  */
 function formatDate(timestamp) {
-  const d = new Date(timestamp);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
+  const ms = timestamp instanceof Date ? timestamp.getTime() : Number(timestamp);
+  const d = new Date(ms + 8 * 3600000);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
+
+// === 东八区（Asia/Shanghai, UTC+8）统一日期边界与通用校验工具 ===
+function shanghaiNowParts(ms = Date.now()) {
+  const d = new Date(ms + 8 * 3600000);
+  return { y: d.getUTCFullYear(), m1: d.getUTCMonth() + 1, day: d.getUTCDate() };
+}
+const dayStartMs = (d) => new Date(`${d}T00:00:00+08:00`).getTime();
+const dayEndMs = (d) => dayStartMs(d) + 86400000; // 半开上界（次日 00:00）
+const dayEndInclusiveMs = (d) => new Date(`${d}T23:59:59.999+08:00`).getTime();
+const monthStartMs = (ym) => new Date(`${ym}-01T00:00:00+08:00`).getTime();
+const nextMonthStartMs = (ym) => {
+  const [y, m] = String(ym).split('-').map(Number);
+  const nm = m === 12 ? 1 : m + 1;
+  return new Date(`${m === 12 ? y + 1 : y}-${String(nm).padStart(2, '0')}-01T00:00:00+08:00`).getTime();
+};
+const shanghaiMonthEndMs = (y, m1) => {
+  const ny = m1 === 12 ? y + 1 : y;
+  const nm = m1 === 12 ? 1 : m1 + 1;
+  return new Date(`${ny}-${String(nm).padStart(2, '0')}-01T00:00:00+08:00`).getTime() - 1;
+};
+const yearStartMs = (y) => new Date(`${y}-01-01T00:00:00+08:00`).getTime();
+const nextYearStartMs = (y) => new Date(`${Number(y) + 1}-01-01T00:00:00+08:00`).getTime();
+
+/** 校验 YYYY-MM-DD 日期是否真实存在（拦掉 2015-02-29 等不存在日期） */
+function isValidDateStr(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))) return false;
+  const [y, m, d] = String(s).split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+/** 是否为 SQLite 唯一约束冲突（SQLITE_CONSTRAINT_UNIQUE / PRIMARYKEY） */
+function isUniqueViolation(e) {
+  const code = e && e.code;
+  return code === 'SQLITE_CONSTRAINT_UNIQUE'
+    || code === 'SQLITE_CONSTRAINT_PRIMARYKEY'
+    || /UNIQUE constraint failed/i.test(String((e && e.message) || ''));
+}
+
+/** 导入行的原始文件行号（优先 _fileRow，兜底 idx + 2） */
+const fileRowOf = (r, idx) => {
+  const n = Number(r && r._fileRow);
+  return Number.isFinite(n) && n > 0 ? n : idx + 2;
+};
 
 /**
  * 宽松日期解析：把外部台账里常见的多种日期写法统一为 YYYY-MM-DD。
@@ -519,6 +564,18 @@ module.exports = {
   escapeLike,
   now,
   formatDate,
+  shanghaiNowParts,
+  dayStartMs,
+  dayEndMs,
+  dayEndInclusiveMs,
+  monthStartMs,
+  nextMonthStartMs,
+  shanghaiMonthEndMs,
+  yearStartMs,
+  nextYearStartMs,
+  isValidDateStr,
+  isUniqueViolation,
+  fileRowOf,
   normalizeDateInput,
   calcCardExpiresAt,
   parsePagination,

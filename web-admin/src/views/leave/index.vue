@@ -19,7 +19,7 @@
 
     <div class="card table-container">
       <ListErrorState v-if="!loading && error" :error="error" @retry="loadList" />
-      <el-table v-else :data="list" v-loading="loading" size="small" @row-click="openApprove" row-class-name="clickable-row">
+      <el-table v-else :data="list" v-loading="loading" size="small" empty-text="暂无请假申请" @row-click="openApprove" row-class-name="clickable-row">
         <el-table-column label="成员" min-width="100" >
           <template #default="{ row }">
             <span class="student-name">{{ row.student_name }}</span>
@@ -139,6 +139,7 @@ import dayjs from 'dayjs'
 import { getLeaves, approveLeave, applyLeave, getStudentOptions, getSchedules } from '@/api/modules'
 import { exportXlsx } from '@/utils/xlsx'
 import { fetchAllPages } from '@/utils/fetchAll'
+import { formatDateTime } from '@/utils/format'
 import ExportDialog from '@/components/ExportDialog.vue'
 import StatusDot from '@/components/StatusDot.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -220,7 +221,7 @@ const submitApply = async () => {
 const statusDotTone = { pending: 'warning', approved: 'success', rejected: 'error' }
 const statusTextMap = { pending: '待审批', approved: '已批准', rejected: '已驳回' }
 
-const formatDate = (v) => (v ? dayjs(Number(v)).format('YYYY-MM-DD HH:mm') : '-')
+const formatDate = (v) => formatDateTime(v, '-')
 
 const error = ref('')
 

@@ -90,7 +90,7 @@
     <!-- 明细表：三张报表同构（文本 + 金额），列由 financeDefs 驱动，接入排序 / 列宽 / 视图 -->
     <div class="card table-container">
       <ListErrorState v-if="!activeLoading && activeError" :error="activeError" @retry="reloadActive" />
-      <el-table v-else :data="financeSorted" v-loading="activeLoading" size="small">
+      <el-table v-else :data="financeSorted" v-loading="activeLoading" size="small" empty-text="暂无财务明细记录">
         <el-table-column
           v-for="col in financeVisible"
           :key="col.key"
@@ -411,7 +411,7 @@ onMounted(() => {
 }
 .stat-value {
   font-size: var(--t-fs-2xl);
-  font-weight: 900;
+  font-weight: 700;
   color: var(--t-text-1);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;

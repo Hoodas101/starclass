@@ -668,20 +668,17 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus, Search, UserFilled, School, CreditCard, Download, Upload, Finished, CaretBottom, Setting, ArrowDown } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
-import { getStudents, getStudentDetail, addStudent, updateStudent, deleteStudent, pauseCard, resumeCard, transferCard, activateCardNow, getStudentOptions, getCardTypes, getSettings, saveSettings, getDashboard, getStudentTimeline, importStudents, getComments, addComment } from '@/api/modules'
+import { getStudents, getStudentDetail, addStudent, updateStudent, deleteStudent, pauseCard, resumeCard, transferCard, activateCardNow, getStudentOptions, getCardTypes, getDashboard, getStudentTimeline, importStudents, getComments, addComment } from '@/api/modules'
 import ColumnSettingsDialog from '@/components/ColumnSettingsDialog.vue'
 import ExportDialog from '@/components/ExportDialog.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import TableViewBar from '@/components/TableViewBar.vue'
 import SortableHeader from '@/components/SortableHeader.vue'
-// 多维表格：排序（三态/多列/空值末尾）、列宽（canvas 实测 + 手动微调）、视图（整套快照）
-import { sortRows, toggleSort, sortStateOf, sortPriorityOf } from '@/utils/tableSort'
-import { computeAutoWidths, resolveColumnWidths, headerExtra } from '@/utils/tableWidth'
-import { allViews, makeView, userViews, VIEW_ALL, VIEW_FILTERED } from '@/utils/tableView'
+import { useTableKit, headerExtra } from '@/composables/useTableKit'
 import ImportCsvDialog from '@/components/ImportCsvDialog.vue'
 import { exportXlsx } from '@/utils/xlsx'
 import { fetchAllPages } from '@/utils/fetchAll'
-import { relativeTime, formatDate as formatDateStd, formatMoney } from '@/utils/format'
+import { relativeTime, formatDate as formatDateStd, formatMoney, formatCardExpiry as formatCardExpiryStd } from '@/utils/format'
 import { useSettingsStore } from '@/store/settings'
 import { usePerm } from '@/composables/usePerm'
 
@@ -696,8 +693,6 @@ const t = settingsStore.t
 //   comments.js:31/70 点评读写      admin / coach（isCoachReq）
 const { role: userRole, has: permHas } = usePerm()
 const isAdmin = computed(() => userRole.value === 'admin')
-// GT-03：GET /settings 对教练/销售开放列配置读取，PUT 仅管理员可写。
-const canSaveColumns = computed(() => isAdmin.value)
 const canCreateStudent = computed(() => isAdmin.value || permHas('sales'))
 const canImportStudent = computed(() => isAdmin.value)
 const canEditStudent = computed(() => isAdmin.value)
@@ -814,281 +809,7 @@ const DEFAULT_COLUMN_SETTINGS = {
   // 出生日期默认显示：生日是少儿机构分班 / 年龄核算的依据，藏在「隐藏字段」里不合用
   birthday: true,
 }
-const columnSettings = ref({ ...DEFAULT_COLUMN_SETTINGS })
 const colDialogRef = ref(null)
-
-// ==== 多维表格状态：排序 / 列宽 / 视图（与列显隐、顺序一起存进 students_columns）====
-const sorts = ref([])                 // [{ key, state }]：三态，多列按优先级
-const customWidths = ref({})          // { [key]: px } 手动列宽
-const autoColumnWidth = ref(true)     // 列宽自适应开关
-const activeViewId = ref(VIEW_FILTERED)
-
-
-// 按用户设置的顺序渲染列（未保存顺序时保持默认定义顺序）
-const visibleCols = computed(() => {
-  const order = Array.isArray(columnSettings.value.order) ? columnSettings.value.order : []
-  const all = studentColumnDefs.filter((c) => columnSettings.value[c.key] !== false)
-  // 自定义字段（用户可添加/删除/隐藏）
-  const customs = (columnSettings.value.customFields || [])
-    .filter((k) => columnSettings.value[k] !== false)
-    .map((k) => ({ key: k, label: k, custom: true, minWidth: 100 }))
-  const merged = [...all, ...customs]
-  const ordered = order.map((k) => merged.find((c) => c.key === k)).filter(Boolean)
-  const rest = merged.filter((c) => !order.includes(c.key))
-  return [...ordered, ...rest]
-})
-
-// 自适应列宽：按当前页数据实测文本像素；关闭自适应时退回列定义宽度
-const autoWidths = computed(() => {
-  const cols = visibleCols.value
-  if (!autoColumnWidth.value) {
-    const out = {}
-    for (const c of cols) out[c.key] = c.minWidth || 80
-    return out
-  }
-  // 必须把 extra（表头排序箭头/筛选触发器占位）注入列定义，否则 P2-2 的预留不会生效
-  const colsWithExtra = cols.map((c) => ({ ...c, extra: headerExtra(c) }))
-  return computeAutoWidths(colsWithExtra, filteredStudents.value, { textOf: (col, row) => cellText(col, row) })
-})
-
-// 最终列宽绑定（P2-3：只要存在任何手动列宽，全部列固定 width，避免相邻 min-width 列被压缩）
-const colWidths = computed(() => resolveColumnWidths(visibleCols.value, customWidths.value, autoWidths.value))
-
-const sortState = (key) => sortStateOf(sorts.value, key)
-const sortPriority = (key) => sortPriorityOf(sorts.value, key)
-
-// 点列头：升序 → 降序 → 取消；按住 Shift/Cmd 点击追加为次级排序
-const onSortColumn = (key, { additive } = {}) => {
-  sorts.value = toggleSort(sorts.value, key, additive)
-  persistViews()
-}
-
-// 年龄：按出生日期实时计算（后端动态返回周岁），最多两位整数、无小数点。
-// 必须先排空再转换：Number(null) === 0，旧写法的空值守卫形同虚设，
-// 把「未填生日」渲染成「0 岁」（实测 245/360 名学员显示 0 岁，看起来像孩子 0 岁）。
-const formatAge = (age) => {
-  if (age === null || age === undefined || age === '') return '-'
-  const n = Number(age)
-  if (!Number.isFinite(n) || n < 0) return '-'
-  return `${Math.min(Math.floor(n), 99)} 岁`
-}
-
-// 单元格纯文本：供列宽实测使用（与模板里的渲染保持一致，否则量出来的宽度对不上）
-const cellText = (col, row) => {
-  switch (col.key) {
-    case 'seq': return '9999'
-    case 'info': return row.name || ''
-    case 'memberNo': return row.member_no || ''
-    case 'phone': return row.parent_phone || row.phone || ''
-    case 'age': return formatAge(row.age)
-    case 'birthday': return row.birthday || ''
-    case 'level': return row.level || ''
-    case 'project': return row.card_type_name || '未购卡'
-    case 'remaining': return row.time_card_count ? '不限·时效' : `${row.remaining_classes || 0} 次`
-    case 'expires': return formatCardExpiry(row.expires_at)
-    case 'startDate': return formatDate(row.card_start_date)
-    case 'latestPurchase': return formatDate(row.latest_purchase_date)
-    case 'purchaseCount': return row.purchase_count == null ? '' : `${row.purchase_count} 次`
-    case 'spent': return row.total_spent == null ? '' : formatMoney(row.total_spent)
-    case 'join': return formatDate(row.join_date)
-    case 'lastActivity': return row.last_activity_at ? relativeTime(row.last_activity_at) : '从未出勤'
-    case 'status': return statusTextMap[row.status] || row.status || ''
-    default: return row[col.key] == null ? '' : String(row[col.key])
-  }
-}
-
-// 排序取值：与 cellText 同源，保证「看到的」与「排的」是同一个值
-const sortValueOf = (key, row) => {
-  switch (key) {
-    // 「序号」是展示位次，不参与排序（故列定义里 sortable: false）
-    case 'age': return row.age === null || row.age === undefined || row.age === '' ? null : Number(row.age)
-    case 'remaining': return row.time_card_count ? null : Number(row.remaining_classes || 0)
-    case 'expires': return row.expires_at || null
-    case 'startDate': return row.card_start_date || null
-    case 'latestPurchase': return row.latest_purchase_date || null
-    case 'purchaseCount': return Number(row.purchase_count || 0)
-    case 'spent': return Number(row.total_spent || 0)
-    case 'join': return row.join_date ? Number(row.join_date) : null
-    case 'lastActivity': return row.last_activity_at || null
-    default: return cellText({ key }, row)
-  }
-}
-
-// 保存字段设置：`students_columns` 在设置表里是「一个键 = 一整个对象」的覆盖语义，
-// 而前端持有的只是打开页面那一刻的快照 —— 直接写回会把期间其他写入无声抹掉
-//（实测：外部写入两个视图后，本页保存一次字段设置，两个视图随即消失，用户毫无察觉）。
-// 改为「先重读服务端 → 按本页管理的键合并 → 写回」。
-const persistColumns = async (next) => {
-  if (!canSaveColumns.value) return
-  let remote = {}
-  try {
-    const cur = await getSettings()
-    remote = (cur && cur.students_columns) || {}
-  } catch (e) {
-    // 读不到服务端就退化为直接写（不能因为一次读失败让保存整个失败）
-    await saveSettings({ students_columns: next })
-    return
-  }
-  // 本页管理的键覆盖服务端；服务端有、本页不管理的键（如别处新增的配置）保留
-  const merged = { ...remote, ...next }
-  columnSettings.value = merged
-  await saveSettings({ students_columns: merged })
-}
-
-const saveColumns = async (settings) => {
-  try {
-    await persistColumns(settings)
-    ElMessage.success('字段设置已保存')
-  } catch (e) {
-    // 拦截器已提示
-  }
-}
-
-// ==== 视图：筛选 + 排序 + 字段顺序 + 列宽 的整套快照 ====
-const views = ref([])
-const viewList = computed(() => allViews(views.value))
-
-const currentSnapshot = () => ({
-  filters: { status: filterStatus.value, project: filterProject.value, keyword: searchKeyword.value },
-  sorts: sorts.value,
-  order: columnSettings.value.order || [],
-  widths: customWidths.value,
-})
-
-// 排序/列宽/视图的落盘：与字段设置共用同一条「重读服务端 + 按键合并」写入路径。
-// 连续点列头会连发写入，故做 300ms 去抖：既保证「点了就生效」，又避免写入风暴
-// 与「读远端 → 合并 → 写回」在并发下互相覆盖导致先后错序。
-let persistTimer = null
-const persistViews = () => {
-  clearTimeout(persistTimer)
-  persistTimer = setTimeout(() => {
-    persistColumns({
-      ...columnSettings.value,
-      sorts: sorts.value,
-      widths: customWidths.value,
-      autoColumnWidth: autoColumnWidth.value,
-      views: views.value,
-      activeViewId: activeViewId.value,
-    }).catch(() => { /* 拦截器已提示 */ })
-  }, 300)
-}
-
-const applyView = (id) => {
-  activeViewId.value = id
-  // 「当前筛选」= 保持现状（它不是快照，而是「我正在用的筛选态」）
-  if (id === VIEW_FILTERED) return
-  const v = id === VIEW_ALL
-    ? { filters: {}, sorts: [], order: [], widths: {} }
-    : userViews(views.value).find((x) => x.id === id)
-  if (!v) return
-  filterStatus.value = (v.filters && v.filters.status) || ''
-  filterProject.value = (v.filters && v.filters.project) || ''
-  searchKeyword.value = (v.filters && v.filters.keyword) || ''
-  sorts.value = Array.isArray(v.sorts) ? v.sorts : []
-  customWidths.value = v.widths || {}
-  // 空数组同样要应用：它代表「回到默认列定义顺序」。此前只在非空时写入，
-  // 于是切到「全部」视图后仍保留着上一次的自定义列序。
-  if (Array.isArray(v.order)) columnSettings.value = { ...columnSettings.value, order: v.order }
-  onSearch()
-  persistViews()
-}
-
-const createView = (name) => {
-  const v = makeView(name, currentSnapshot())
-  views.value = [...views.value, v]
-  activeViewId.value = v.id
-  persistViews()
-  ElMessage.success(`已保存视图「${v.name}」`)
-}
-
-const renameView = (id, name) => {
-  views.value = views.value.map((v) => (v.id === id ? { ...v, name } : v))
-  persistViews()
-}
-
-const removeView = (id) => {
-  views.value = views.value.filter((v) => v.id !== id)
-  if (activeViewId.value === id) activeViewId.value = VIEW_FILTERED
-  persistViews()
-}
-
-// 列宽一键复位（逐列手动微调的反操作）
-const resetColumnWidths = () => {
-  customWidths.value = {}
-  persistViews()
-}
-
-// 表头拖拽调列宽：与「字段设置 → 列宽」写同一份存储（customWidths），松手即落盘
-const onResizeColumn = (key, w) => {
-  customWidths.value = { ...customWidths.value, [key]: w }
-  persistViews()
-}
-
-// 「点了就生效」：列宽微调与自适应开关即时落盘，不需要再点一次「保存」
-const onWidthsChange = (w) => {
-  customWidths.value = w
-  persistViews()
-}
-const onAutoWidthChange = (v) => {
-  autoColumnWidth.value = !!v
-  persistViews()
-}
-
-// 批量导入成员
-const importDialogRef = ref(null)
-// aliases：新手最常拿「其他机构导出的表格」直接上传，表头与本模板不同名。
-// 归一化后按 label / key / aliases 匹配（见 utils/csv.js buildHeaderIndex），
-// 否则「学员姓名 / 手机号 / 家长电话」这类同义表头一律识别不了。
-const importColumns = [
-  { key: 'name', label: '姓名', required: true, aliases: ['学员姓名', '学生姓名', '名字', '儿童姓名', '会员姓名', '会员', '会员名', '宝宝姓名', 'name'] },
-  { key: 'gender', label: '性别', aliases: ['性别', 'gender'] },
-  { key: 'birthday', label: '出生日期', aliases: ['生日', '出生年月', '出生日期(必填)', 'birthday'] },
-  { key: 'school', label: '就读学校', aliases: ['学校', '就读学校', '幼儿园', 'school'] },
-  { key: 'grade', label: '年级', aliases: ['年级', '班级', 'grade'] },
-  { key: 'level', label: '训练级别', aliases: ['级别', '训练级别', 'level'] },
-  { key: 'parentName', label: t('guardian') + '姓名', aliases: ['家长姓名', '家长', '联系人', '家长名字', 'parentName'] },
-  { key: 'phone', label: '联系方式', aliases: ['手机号', '手机', '家长电话', '联系电话', '电话', 'tel', 'phone'] },
-  { key: 'remark', label: '备注', aliases: ['备注', '说明', 'remark'] },
-  { key: 'joinDate', label: '入会日期', aliases: ['入会日期', '报名日期', '购买日期', 'joinDate'] },
-  { key: 'status', label: '状态', aliases: ['状态', 'status'] },
-]
-
-const openImport = () => {
-  importDialogRef.value?.open()
-}
-
-const doImportStudents = async (rows) => {
-  const res = await importStudents({ rows })
-  if (res.success > 0) loadStudents()
-  return {
-    success: res.success || 0,
-    failed: (res.failed || []).map((f) => `第 ${f.row} 行：${f.reason}`),
-    // 学员已建成功、但家长绑定未建的行：不计入失败，必须单独提示，
-    // 否则这些家长永远收不到通知且无人察觉
-    warnings: (res.warnings || []).map((w) => `第 ${w.row} 行：${w.reason}`),
-    // 查重命中而跳过的行：不算失败，但必须如实展示，
-    // 否则老师会以为「导入 100 条只建了 60 条」是系统漏数据
-    skipped: (res.skippedRows || []).map((s) => `第 ${s.row} 行：${s.reason}`),
-  }
-}
-
-const loadColumnSettings = async () => {
-  try {
-    const data = await getSettings()
-    if (data?.students_columns) {
-      const s = data.students_columns
-      columnSettings.value = { ...DEFAULT_COLUMN_SETTINGS, ...s }
-      // 多维表格配置与列显隐同存一个键（students_columns）
-      sorts.value = Array.isArray(s.sorts) ? s.sorts : []
-      customWidths.value = s.widths || {}
-      if (s.autoColumnWidth === false) autoColumnWidth.value = false
-      views.value = userViews(s.views)
-      activeViewId.value = s.activeViewId || VIEW_FILTERED
-    }
-  } catch (e) {
-    // 使用默认值
-  }
-}
 const currentPage = ref(1)
 const pageSize = ref(10)
 const totalStudents = ref(0)
@@ -1125,16 +846,143 @@ const statusTextMap = {
 
 const students = ref([])
 
-// 委托到全站统一实现：兼容毫秒时间戳、'YYYY-MM-DD'，以及 SQLite TEXT 列写出的
-// '1788059200000.0'（REAL 亲和）形态；本页统一用 '-' 作为空值占位。
+// 委托到全站统一实现：本页统一用 '-' 作为空值占位
 const formatDate = (v) => (v === null || v === undefined || v === '' ? '-' : formatDateStd(v, '-'))
+const formatCardExpiry = (v) => (v ? formatCardExpiryStd(v) : '-')
 
-const formatCardExpiry = (v) => {
-  if (!v) return '-'
-  const n = Number(v)
-  if (Number.isNaN(n)) return String(v)
-  if (n >= 4102444800000) return '不限'
-  return dayjs(n).format('YYYY-MM-DD')
+// 年龄：按出生日期实时计算（后端动态返回周岁），最多两位整数、无小数点。
+const formatAge = (age) => {
+  if (age === null || age === undefined || age === '') return '-'
+  const n = Number(age)
+  if (!Number.isFinite(n) || n < 0) return '-'
+  return `${Math.min(Math.floor(n), 99)} 岁`
+}
+
+// 单元格纯文本：供列宽实测使用（与模板渲染保持一致）
+const cellText = (col, row) => {
+  switch (col.key) {
+    case 'seq': return '9999'
+    case 'info': return row.name || ''
+    case 'memberNo': return row.member_no || ''
+    case 'phone': return row.parent_phone || row.phone || ''
+    case 'age': return formatAge(row.age)
+    case 'birthday': return row.birthday || ''
+    case 'level': return row.level || ''
+    case 'project': return row.card_type_name || '未购卡'
+    case 'remaining': return row.time_card_count ? '不限·时效' : `${row.remaining_classes || 0} 次`
+    case 'expires': return formatCardExpiry(row.expires_at)
+    case 'startDate': return formatDate(row.card_start_date)
+    case 'latestPurchase': return formatDate(row.latest_purchase_date)
+    case 'purchaseCount': return row.purchase_count == null ? '' : `${row.purchase_count} 次`
+    case 'spent': return row.total_spent == null ? '' : formatMoney(row.total_spent)
+    case 'join': return formatDate(row.join_date)
+    case 'lastActivity': return row.last_activity_at ? relativeTime(row.last_activity_at) : '从未出勤'
+    case 'status': return statusTextMap[row.status] || row.status || ''
+    default: return row[col.key] == null ? '' : String(row[col.key])
+  }
+}
+
+// 排序取值：与 cellText 同源
+const sortValueOf = (key, row) => {
+  switch (key) {
+    case 'age': return row.age === null || row.age === undefined || row.age === '' ? null : Number(row.age)
+    case 'remaining': return row.time_card_count ? null : Number(row.remaining_classes || 0)
+    case 'expires': return row.expires_at || null
+    case 'startDate': return row.card_start_date || null
+    case 'latestPurchase': return row.latest_purchase_date || null
+    case 'purchaseCount': return Number(row.purchase_count || 0)
+    case 'spent': return Number(row.total_spent || 0)
+    case 'join': return row.join_date ? Number(row.join_date) : null
+    case 'lastActivity': return row.last_activity_at || null
+    default: return cellText({ key }, row)
+  }
+}
+
+// 多维表格能力统一走 useTableKit（排序 / 列宽 / 视图 / 字段持久化）
+const {
+  settings: columnSettings,
+  visibleDefs: visibleCols,
+  colWidths,
+  sortedRows: filteredStudents,
+  sortState,
+  sortPriority,
+  onSort: onSortColumn,
+  customWidths,
+  autoColumnWidth,
+  onResize: onResizeColumn,
+  resetWidths: resetColumnWidths,
+  onWidthsChange,
+  onAutoWidthChange,
+  viewList,
+  activeViewId,
+  applyView: kitApplyView,
+  createView: kitCreateView,
+  renameView,
+  removeView,
+  load: loadColumnSettings,
+  saveSettingsNow,
+  canPersist: canSaveColumns,
+} = useTableKit({
+  settingsKey: 'students_columns',
+  defs: () => studentColumnDefs,
+  rows: students,
+  textOf: cellText,
+  getValue: sortValueOf,
+  defaults: DEFAULT_COLUMN_SETTINGS,
+  extraOf: headerExtra,
+})
+
+const saveColumns = async (settings) => {
+  try {
+    await saveSettingsNow(settings)
+    ElMessage.success('字段设置已保存')
+  } catch (e) {
+    // 拦截器已提示
+  }
+}
+
+const applyView = (id) => kitApplyView(id, (f) => {
+  filterStatus.value = f.status || ''
+  filterProject.value = f.project || ''
+  searchKeyword.value = f.keyword || ''
+  onSearch()
+})
+
+const createView = (name) => {
+  const v = kitCreateView(name, { status: filterStatus.value, project: filterProject.value, keyword: searchKeyword.value })
+  ElMessage.success(`已保存视图「${v.name}」`)
+}
+
+// 批量导入成员
+const importDialogRef = ref(null)
+// aliases：新手最常拿「其他机构导出的表格」直接上传，表头与本模板不同名。
+const importColumns = [
+  { key: 'name', label: '姓名', required: true, aliases: ['学员姓名', '学生姓名', '名字', '儿童姓名', '会员姓名', '会员', '会员名', '宝宝姓名', 'name'] },
+  { key: 'gender', label: '性别', aliases: ['性别', 'gender'] },
+  { key: 'birthday', label: '出生日期', aliases: ['生日', '出生年月', '出生日期(必填)', 'birthday'] },
+  { key: 'school', label: '就读学校', aliases: ['学校', '就读学校', '幼儿园', 'school'] },
+  { key: 'grade', label: '年级', aliases: ['年级', '班级', 'grade'] },
+  { key: 'level', label: '训练级别', aliases: ['级别', '训练级别', 'level'] },
+  { key: 'parentName', label: t('guardian') + '姓名', aliases: ['家长姓名', '家长', '联系人', '家长名字', 'parentName'] },
+  { key: 'phone', label: '联系方式', aliases: ['手机号', '手机', '家长电话', '联系电话', '电话', 'tel', 'phone'] },
+  { key: 'remark', label: '备注', aliases: ['备注', '说明', 'remark'] },
+  { key: 'joinDate', label: '入会日期', aliases: ['入会日期', '报名日期', '购买日期', 'joinDate'] },
+  { key: 'status', label: '状态', aliases: ['状态', 'status'] },
+]
+
+const openImport = () => {
+  importDialogRef.value?.open()
+}
+
+const doImportStudents = async (rows) => {
+  const res = await importStudents({ rows })
+  if (res.success > 0) loadStudents()
+  return {
+    success: res.success || 0,
+    failed: (res.failed || []).map((f) => `第 ${f.row} 行：${f.reason}`),
+    warnings: (res.warnings || []).map((w) => `第 ${w.row} 行：${w.reason}`),
+    skipped: (res.skippedRows || []).map((s) => `第 ${s.row} 行：${s.reason}`),
+  }
 }
 
 const isCardExpired = (card) => !!card && card.status === 'active' && !!card.expires_at && Number(card.expires_at) < Date.now() && Number(card.expires_at) < 4102444800000
@@ -1194,9 +1042,7 @@ const onColumnFilter = (filters) => {
   }
 }
 
-// 列表数据：服务端已完成筛选与分页，排序在客户端对当前页生效
-// （纯前端排序的常规语义，与飞书多维表格一致；新增可排序列无需动后端）
-const filteredStudents = computed(() => sortRows(students.value, sorts.value, sortValueOf))
+
 
 // ============================================
 // 详情抽屉
@@ -1818,7 +1664,7 @@ onMounted(() => {
 }
 .overview-value {
   font-size: var(--t-fs-2xl);
-  font-weight: 900;
+  font-weight: 700;
   color: var(--t-text-1);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;

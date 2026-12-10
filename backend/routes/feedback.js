@@ -9,7 +9,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-const { generateId, success, fail, safeFail, getOpenId, now, isAdminReq } = require('../utils');
+const { generateId, success, fail, safeFail, getOpenId, now, dayStartMs, dayEndInclusiveMs, isAdminReq } = require('../utils');
 
 // feedback 表由 db/init.js 创建（此前此处另有 CREATE TABLE IF NOT EXISTS，属冗余）
 
@@ -75,11 +75,11 @@ router.get('/', (req, res) => {
     }
     if (startDate) {
       where += ' AND created_at >= ?';
-      params.push(new Date(startDate + 'T00:00:00').getTime());
+      params.push(dayStartMs(startDate));
     }
     if (endDate) {
       where += ' AND created_at <= ?';
-      params.push(new Date(endDate + 'T23:59:59.999').getTime());
+      params.push(dayEndInclusiveMs(endDate));
     }
     const total = db.prepare(`SELECT COUNT(*) as count FROM feedback ${where}`).get(...params).count;
     const list = db.prepare(`SELECT * FROM feedback ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`)

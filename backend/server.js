@@ -13,6 +13,7 @@ const cors = require('cors');
 const bodyParser = require('body-parser');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 
 const { verifyToken, fail } = require('./utils');
 const { logAuthFailOpen } = require('./utils/auth-alert');
@@ -85,17 +86,70 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   // CSP：
-  //  - style-src 放行 fonts.googleapis.com：src/styles/index.scss 以 @import 引入 Inter / Space
-  //    Grotesk，构建后并入 dist CSS；不放行会全站回退系统字体并持续产生 CSP 违规。
+  //  - 移除已废弃的 fonts.googleapis.com，补充 base-uri / form-action / frame-ancestors / object-src 防护。
   //  - script-src 放行 index.html 首屏内联主题引导脚本（暗色无闪烁）。哈希是该脚本**原文**
   //    （含首尾空白）的 sha256 实测值；脚本内容一旦修改必须重算，否则暗色首帧白闪。
-  //    实测：仅 EFh1… 与浏览器执行口径匹配，勿再并列未经实测的哈希。
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https:; script-src 'self' 'sha256-EFh1V6lnDX0WdcT7ooX5AbWpD7rPQpTouXIhdk85eFs='; connect-src 'self'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; script-src 'self' 'sha256-EFh1V6lnDX0WdcT7ooX5AbWpD7rPQpTouXIhdk85eFs='; connect-src 'self'");
   // HSTS 仅在明确走 HTTPS 的部署上开启，避免本地/内网 http 被浏览器强制升级
   if (process.env.ENABLE_HSTS === '1') {
     res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
   }
+  next();
+});
+
+// 零依赖 HTTP Gzip 压缩中间件：对 JSON / JS / CSS / HTML / SVG 等文本响应自动压缩（传输体积降约 70%）
+const COMPRESSIBLE_RE = /^(text\/|application\/(json|javascript|xml)|image\/svg\+xml)/i;
+app.use((req, res, next) => {
+  if (req.method === 'HEAD') return next();
+  const accept = String(req.headers['accept-encoding'] || '');
+  if (!accept.includes('gzip')) return next();
+
+  const origWrite = res.write.bind(res);
+  const origEnd = res.end.bind(res);
+  let gzip = null;
+  let decided = false;
+
+  const decide = () => {
+    if (decided) return;
+    decided = true;
+    if (res.statusCode < 200 || res.statusCode === 204 || res.statusCode === 304) return;
+    if (res.getHeader('Content-Encoding')) return;
+    const ct = String(res.getHeader('Content-Type') || '');
+    if (!COMPRESSIBLE_RE.test(ct)) return;
+    const cl = Number(res.getHeader('Content-Length'));
+    if (Number.isFinite(cl) && cl > 0 && cl < 1024) return;
+    res.removeHeader('Content-Length');
+    res.setHeader('Content-Encoding', 'gzip');
+    const vary = String(res.getHeader('Vary') || '');
+    if (!/accept-encoding/i.test(vary)) {
+      res.setHeader('Vary', vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding');
+    }
+    gzip = zlib.createGzip({ level: 6 });
+    gzip.on('data', (buf) => origWrite(buf));
+    gzip.on('end', () => origEnd());
+    gzip.on('error', () => { try { origEnd(); } catch (_) {} });
+  };
+
+  res.write = (chunk, encoding, cb) => {
+    decide();
+    if (gzip) return gzip.write(chunk, encoding, cb);
+    return origWrite(chunk, encoding, cb);
+  };
+  res.end = (chunk, encoding, cb) => {
+    if (!decided && chunk && Buffer.byteLength(chunk, typeof encoding === 'string' ? encoding : undefined) < 1024) {
+      decided = true;
+      return origEnd(chunk, encoding, cb);
+    }
+    decide();
+    if (gzip) {
+      if (typeof chunk === 'function') return gzip.end(chunk);
+      if (typeof encoding === 'function') return gzip.end(chunk, encoding);
+      return gzip.end(chunk, encoding, cb);
+    }
+    return origEnd(chunk, encoding, cb);
+  };
   next();
 });
 
@@ -119,8 +173,16 @@ app.use(cors({
 
 // === 全局速率限制 ===
 const rateLimitMap = new Map();
+const MAX_RATE_MAP_SIZE = 50000; // 防分布式 IP 洪泛导致 Map 无限膨胀 OOM
 const RATE_WINDOW = 60 * 1000; // 1 分钟
 const RATE_MAX = parseInt(process.env.RATE_MAX) || 600; // per IP per minute; tunable via env
+const boundedSet = (map, key, val) => {
+  if (!map.has(key) && map.size >= MAX_RATE_MAP_SIZE) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, val);
+};
 app.use((req, res, next) => {
   // 预检请求不参与限流
   if (req.method === 'OPTIONS') return next();
@@ -136,7 +198,7 @@ app.use((req, res, next) => {
     entry.resetAt = now + RATE_WINDOW;
   }
   entry.count++;
-  rateLimitMap.set(ip, entry);
+  boundedSet(rateLimitMap, ip, entry);
   if (entry.count > RATE_MAX) {
     return res.status(429).json(fail('请求过于频繁，请稍后重试', 429));
   }
@@ -254,7 +316,7 @@ const loginThrottle = (req, res, next) => {
     if (isLoginPost && (res.statusCode >= 400 || businessFailed)) {
       const list = (loginAttempts.get(ip) || []).filter((t) => Date.now() - t < LOGIN_RATE_WINDOW);
       list.push(now);
-      loginAttempts.set(ip, list);
+      boundedSet(loginAttempts, ip, list);
     }
     return origJson(body);
   };
@@ -262,14 +324,27 @@ const loginThrottle = (req, res, next) => {
 };
 app.use(LOGIN_RATE_PATHS, loginThrottle);
 
-// 静态文件（管理端构建产物）
-app.use(express.static(path.join(__dirname, '../web-admin/dist')));
+// 静态文件（管理端构建产物）：content-hash 资源 1 年不可变强缓存，index.html 禁用缓存防发版陈旧
+app.use(express.static(path.join(__dirname, '../web-admin/dist'), {
+  etag: true,
+  lastModified: true,
+  setHeaders: (res, filePath) => {
+    if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    } else if (filePath.endsWith('index.html')) {
+      res.setHeader('Cache-Control', 'no-cache');
+    } else {
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+    }
+  },
+}));
 // 上传文件（头像等）
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), { maxAge: '7d' }));
 
 // SPA 路由回退：管理端 history 模式刷新 / 直达子页面时不 404
 // 加 i 标志，与上面鉴权守卫及 Express 默认的大小写不敏感路由保持一致。
 app.get(/^\/(?!api\/|assets\/|favicon\.ico).*/i, (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, '../web-admin/dist/index.html'));
 });
 
@@ -366,6 +441,10 @@ const server = app.listen(PORT, () => {
     }
   }
 });
+
+// 调优 Keep-Alive 超时（大于常见反向代理 60s 默认值，消除 502 Bad Gateway 竞态）
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
 
 // 端口占用等 server 级错误兜底：避免 EADDRINUSE 等直接使进程崩溃
 server.on('error', (err) => {

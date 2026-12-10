@@ -129,6 +129,9 @@ router.post('/pause', (req, res) => {
     if (card.status !== 'active') return res.json(fail('仅进行中的会员卡可暂停'));
 
     const currentTime = now();
+    if (Number(card.expires_at) > 0 && Number(card.expires_at) <= currentTime) {
+      return res.json(fail('该会员卡已过期，无法暂停'));
+    }
     db.prepare(`
       UPDATE member_cards SET status = 'paused', paused_at = ?, pause_reason = ?, updated_at = ?
       WHERE id = ?

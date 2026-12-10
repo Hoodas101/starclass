@@ -30,7 +30,7 @@
     <!-- 通知历史 -->
     <div class="card table-container">
       <ListErrorState v-if="!loading && error" :error="error" @retry="loadList" />
-      <el-table v-else :data="list" v-loading="loading" size="small" @row-click="viewDetail" row-class-name="clickable-row">
+      <el-table v-else :data="list" v-loading="loading" size="small" empty-text="暂无通知记录" @row-click="viewDetail" row-class-name="clickable-row">
         <el-table-column label="标题" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">
             <div class="notice-title-cell">
@@ -46,13 +46,18 @@
             <StatusDot :tone="priorityDotTone(row.priority)" :label="row.priorityText" subtle />
           </template>
         </el-table-column>
-        <el-table-column label="送达 / 已读" min-width="110">
+        <el-table-column label="送达 / 已读" min-width="140">
           <template #default="{ row }">
-            <span class="read-stat">{{ row.readCount }} / {{ row.deliveredCount }}</span>
+            <div class="read-stat-wrap">
+              <span class="read-stat">{{ row.readCount || 0 }} / {{ row.deliveredCount || 0 }}</span>
+              <div v-if="row.deliveredCount > 0" class="read-bar" :title="`已读率 ${readRate(row)}%`">
+                <div class="read-bar-fill" :style="{ width: readRate(row) + '%' }"></div>
+              </div>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="发布时间" min-width="140">
-          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+        <el-table-column label="发布时间" min-width="150">
+          <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
       </el-table>
 
@@ -131,7 +136,7 @@
         <div class="notice-detail-title">{{ detail.title }}</div>
         <div class="notice-detail-meta">
           <StatusDot :tone="priorityDotTone(detail.priority)" :label="detail.priorityText" subtle />
-          <span class="notice-detail-time">{{ formatTime(detail.createdAt) }}</span>
+          <span class="notice-detail-time">{{ formatDateTime(detail.createdAt) }}</span>
         </div>
         <div class="notice-detail-content">{{ detail.content || detail.detail || detail.summary }}</div>
         <div class="notice-detail-stat">已读 {{ detail.readCount }} / 送达 {{ detail.deliveredCount }}</div>
@@ -164,6 +169,7 @@ import { getNoticeAdminList, publishNotice, deleteNotice, getCourses } from '@/a
 import dayjs from 'dayjs'
 import { exportXlsx } from '@/utils/xlsx'
 import { fetchAllPages } from '@/utils/fetchAll'
+import { formatDateTime } from '@/utils/format'
 import ExportDialog from '@/components/ExportDialog.vue'
 import StatusDot from '@/components/StatusDot.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -263,9 +269,12 @@ const onSizeChange = () => {
   loadList()
 }
 
+// 请求序号防竞态：快速筛选/翻页时丢弃过期回包
+let loadSeq = 0
 const loadList = async () => {
   error.value = ''
   loading.value = true
+  const seq = ++loadSeq
   try {
     const res = await getNoticeAdminList({
       page: page.value,
@@ -273,13 +282,15 @@ const loadList = async () => {
       keyword: keyword.value || undefined,
       priority: priority.value || undefined,
     })
+    if (seq !== loadSeq) return
     list.value = res?.list || []
     total.value = res?.total || 0
   } catch (e) {
+    if (seq !== loadSeq) return
     error.value = e?.message || '数据加载失败，请稍后重试'
     list.value = []
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -307,7 +318,7 @@ const doExport = async (range) => {
       row.content || '',
       row.priorityText || row.priority || '',
       `${row.readCount || 0} / ${row.deliveredCount || 0}`,
-      formatTime(row.createdAt)
+      formatDateTime(row.createdAt)
     ])
     exportXlsx(`通知记录_${dayjs().format('YYYYMMDD')}`, headers, rows, { sheetName: '通知记录' })
     ElMessage.success(`已导出 ${rows.length} 条通知`)
@@ -374,11 +385,10 @@ const handleDelete = async (row) => {
 }
 
 const priorityDotTone = (p) => ({ urgent: 'error', important: 'warning', normal: 'neutral' }[p] || 'neutral')
-
-const formatTime = (ts) => {
-  if (!ts) return ''
-  const d = new Date(ts)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+const readRate = (row) => {
+  const d = Number(row?.deliveredCount) || 0
+  if (d <= 0) return 0
+  return Math.min(100, Math.round(((Number(row?.readCount) || 0) / d) * 100))
 }
 
 </script>
@@ -401,9 +411,45 @@ const formatTime = (ts) => {
   &.p-normal { background: var(--t-accent); }
 }
 
+.notice-broadcast {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--t-radius-full);
+  font-size: var(--t-fs-2xs);
+  font-weight: 600;
+  background: var(--t-accent-bg);
+  color: var(--t-accent-text);
+  border: 1px solid var(--t-accent-line);
+  flex-shrink: 0;
+}
+
+.read-stat-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .read-stat {
   font-variant-numeric: tabular-nums;
   color: var(--t-text-2);
+  min-width: 44px;
+}
+
+.read-bar {
+  width: 44px;
+  height: 5px;
+  border-radius: var(--t-radius-full);
+  background: var(--t-surface-strong);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.read-bar-fill {
+  height: 100%;
+  border-radius: var(--t-radius-full);
+  background: var(--t-accent);
+  transition: width 0.25s ease;
 }
 
 .notice-detail-title {

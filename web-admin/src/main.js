@@ -24,10 +24,28 @@ initTheme()
 
 const app = createApp(App)
 
-// 注册路由
-app.use(router)
-// 注册 Pinia
+// 先注册 Pinia 再注册路由，确保任意路由守卫调用 Store 时已就绪
 app.use(createPinia())
+app.use(router)
+
+// 全局未捕获渲染/异步错误兜底：避免组件偶发异常导致整页静默卡死
+let lastErrToastAt = 0
+app.config.errorHandler = (err, _instance, info) => {
+  console.error('[Vue Error]', info, err)
+  const now = Date.now()
+  if (now - lastErrToastAt > 3000) {
+    lastErrToastAt = now
+    ElMessage.error('页面遇到意外异常，请刷新重试')
+  }
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('unhandledrejection', (event) => {
+    const msg = event?.reason?.message || ''
+    // Axios 业务/网络拦截器已做统一提示，此处仅记录非请求类意外未捕获拒绝
+    if (event?.reason?.isAxiosError || msg === 'cancel') return
+    console.error('[UnhandledRejection]', event.reason)
+  })
+}
 
 // 统一称呼：全局 $t(key) / $roleLabel(role)，页面文案跟随机构方案
 const settingsStore = useSettingsStore()

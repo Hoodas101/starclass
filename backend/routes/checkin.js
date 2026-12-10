@@ -9,7 +9,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-const { generateId, success, fail, safeFail, getOpenId, getActor, recordAudit, now, formatDate, isCoachReq, isAdminReq, isStaffReq, canViewStudentData } = require('../utils');
+const { generateId, success, fail, safeFail, getOpenId, getActor, recordAudit, now, formatDate, isUniqueViolation, isCoachReq, isAdminReq, isStaffReq, canViewStudentData } = require('../utils');
 const { requireStaffPerm } = require('../middleware/authz');
 // 每次课消耗的课时数（courses.consume_classes）与扣课选卡：与手工扣课路径共用同一实现
 const { resolveConsumeClasses, pickCardForDeduction } = require('../utils/deduction');
@@ -499,13 +499,13 @@ function applyArrivalDeduction(studentId, scheduleId, t) {
  * @returns {{weekStart:string, weekEnd:string, month:string}} 均为 YYYY-MM-DD / YYYY-MM
  */
 function periodBounds(t) {
-  const d = new Date(t);
-  const wd = d.getDay(); // 0=周日
-  const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (wd === 0 ? 6 : wd - 1));
-  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+  const d = new Date(t + 8 * 3600000);
+  const wd = d.getUTCDay(); // 0=周日（按东八区日期算自然周）
+  const mondayMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - (wd === 0 ? 6 : wd - 1)) - 8 * 3600000;
+  const sundayMs = mondayMs + 6 * 86400000;
   return {
-    weekStart: formatDate(monday.getTime()),
-    weekEnd: formatDate(sunday.getTime()),
+    weekStart: formatDate(mondayMs),
+    weekEnd: formatDate(sundayMs),
     month: formatDate(t).slice(0, 7),
   };
 }
@@ -528,7 +528,7 @@ function checkTimeCardVisitLimit(studentId, t, anchorDate) {
   // 考勤记录的 date 全落在区间外 → 「本周到店」恒为 0 → 上限永不触发。
   const anchorMs = (() => {
     if (!anchorDate) return t;
-    const ms = new Date(`${anchorDate}T12:00:00`).getTime();
+    const ms = new Date(`${anchorDate}T12:00:00+08:00`).getTime();
     return Number.isFinite(ms) ? ms : t;
   })();
   // 不限卡种：此前硬过滤 billing_mode='time'，导致「次卡」在卡种页可配到店限次却静默不生效
@@ -678,8 +678,8 @@ router.post('/parent', (req, res) => {
     // 时间窗口校验：仅允许在活动开始前 2 小时至结束后 2 小时之间签到，且活动未结束
     // 防止家长在非活动时段"补签到"刷积分
     const nowMs = Date.now();
-    const startMs = new Date(`${schedule.date}T${schedule.start_time || '00:00'}`).getTime();
-    const endMs = new Date(`${schedule.date}T${schedule.end_time || '23:59'}`).getTime();
+    const startMs = new Date(`${schedule.date}T${schedule.start_time || '00:00'}+08:00`).getTime();
+    const endMs = new Date(`${schedule.date}T${schedule.end_time || '23:59'}+08:00`).getTime();
     if (Number.isFinite(startMs) && Number.isFinite(endMs)) {
       if (nowMs < startMs - 2 * 3600000) {
         return res.json(fail('活动尚未开始，暂不能签到'));
@@ -1017,24 +1017,11 @@ function addPoints(studentId, studentName, amount, type, referenceId, descriptio
 }
 
 /**
- * 获取当前时间字符串 HH:mm
+ * 获取东八区当前时间字符串 HH:mm
  */
 function _currentTimeStr() {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
-
-/**
- * 是否为唯一约束冲突（幂等重复写入）。
- * 只有这类错误可以安全忽略：并发/重复提交导致的 UNIQUE 冲突本就是「已扣过课」的语义。
- * 其余错误（no such column、SQLITE_BUSY、磁盘/IO 故障）必须向上抛出，避免账目静默漂移。
- */
-function isUniqueViolation(e) {
-  const code = (e && e.code) ? String(e.code) : '';
-  const msg = (e && e.message) ? String(e.message) : '';
-  return code === 'SQLITE_CONSTRAINT_UNIQUE'
-    || code === 'SQLITE_CONSTRAINT_PRIMARYKEY'
-    || /UNIQUE constraint failed/i.test(msg);
+  const d = new Date(Date.now() + 8 * 3600000);
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 }
 
 // ============ 收入结转（合同负债）辅助函数 ============

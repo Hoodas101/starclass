@@ -1,5 +1,5 @@
 <template>
-  <span class="status-dot-wrap" :class="{ subtle }">
+  <span class="status-dot-wrap" :class="[`tone-${tone}`, { subtle }]">
     <i class="status-dot" :class="`tone-${tone}`" :style="{ backgroundColor: dotColor }"></i>
     <span class="status-dot-label">{{ label }}</span>
   </span>
@@ -16,8 +16,8 @@ const props = defineProps({
 })
 
 const COLORS = {
-  neutral: 'var(--t-text-faint)',
-  info: 'var(--t-info)',
+  neutral: 'var(--t-text-3)',
+  info: 'var(--t-accent)',
   success: 'var(--t-success)',
   warning: 'var(--t-warning)',
   error: 'var(--t-danger)',
@@ -30,28 +30,52 @@ const dotColor = computed(() => COLORS[props.tone] || COLORS.neutral)
 .status-dot-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  color: var(--t-text-2);
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border-radius: var(--t-radius-full);
+  font-size: var(--t-fs-xs);
+  font-weight: 500;
+  line-height: 1.35;
   white-space: nowrap;
+  background: var(--t-bg-alt);
+  color: var(--t-text-2);
+  border: 1px solid transparent;
 
   &.subtle {
-    font-size: 12px;
+    padding: 2px 9px 2px 7px;
+  }
+
+  &.tone-success {
+    background: color-mix(in srgb, var(--t-success) 11%, transparent);
+    color: var(--t-success-text);
+  }
+
+  &.tone-warning {
+    background: color-mix(in srgb, var(--t-warning) 13%, transparent);
+    color: var(--t-warning-text);
+  }
+
+  &.tone-error {
+    background: color-mix(in srgb, var(--t-danger) 11%, transparent);
+    color: var(--t-danger-text);
+  }
+
+  &.tone-info {
+    background: var(--t-accent-bg);
+    color: var(--t-accent-text);
+  }
+
+  &.tone-neutral {
+    background: var(--t-bg-alt);
     color: var(--t-text-2);
   }
 }
 
 .status-dot {
   display: inline-block;
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
-
-  &.tone-success { color: var(--t-success-text); }
-  &.tone-warning { color: var(--t-warning-text); }
-  &.tone-error { color: var(--t-danger-text); }
-  &.tone-info { color: var(--t-info); }
-  &.tone-neutral { color: var(--t-text-faint); }
 }
 </style>

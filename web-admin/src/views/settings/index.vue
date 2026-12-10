@@ -583,7 +583,7 @@
               <p class="backup-tip" v-if="backupConfig">
                 保留策略：保留最近 {{ backupConfig.retention }} 个备份；备份目录（本地）：{{ backupDir }}
               </p>
-              <el-table v-loading="backupLoading" :data="backupList" empty-text="暂无服务器备份" style="margin-top: 12px">
+              <el-table v-loading="backupLoading" :data="backupList" size="small" empty-text="暂无服务器备份" style="margin-top: 12px">
                 <el-table-column prop="filename" label="文件名" min-width="220" show-overflow-tooltip />
                 <el-table-column label="大小" width="120">
                   <template #default="{ row }">{{ formatSize(row.size) }}</template>
@@ -775,7 +775,7 @@
             <el-button :icon="Refresh" @click="onAuditReset">重置</el-button>
           </div>
 
-          <el-table v-loading="auditLoading" :data="auditLogs" size="small" border empty-text="暂无操作日志">
+          <el-table v-loading="auditLoading" :data="auditLogs" size="small" empty-text="暂无操作日志">
             <el-table-column label="时间" width="150">
               <template #default="{ row }">{{ fmtAuditTime(row.created_at) }}</template>
             </el-table-column>
@@ -835,6 +835,7 @@ import { getSettings, saveSettings, generateRenewalNotices, getDataModules, expo
 import { useSettingsStore } from '@/store/settings'
 import { useUserStore } from '@/store/user'
 import { SCHEMES, CONCEPTS } from '@/constants/terms'
+import { formatDateTime } from '@/utils/format'
 import PageHeader from '@/components/PageHeader.vue'
 // ============================================
 // 标签页
@@ -1044,12 +1045,7 @@ const formatSize = (b) => {
   return `${(b / 1024 / 1024).toFixed(2)} MB`
 }
 
-const formatTime = (ts) => {
-  if (!ts) return '-'
-  const d = new Date(ts)
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
+const formatTime = (ts) => formatDateTime(ts, '-')
 
 // 切换到「数据备份」标签页时拉取服务器备份列表（仅管理员可见）
 watch(activeTab, (t) => {
@@ -1381,19 +1377,16 @@ const AUDIT_ACTION_LABELS = {
 const auditEntityLabel = (v) => AUDIT_ENTITY_LABELS[v] || v || '-'
 const auditActionLabel = (v) => AUDIT_ACTION_LABELS[v] || v || '-'
 
-function fmtAuditTime(ms) {
-  if (!ms) return '-'
-  const d = new Date(ms)
-  const p = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
-}
+const fmtAuditTime = (ms) => formatDateTime(ms, '-')
 // 历史脏数据可能不是合法 JSON（接口解析失败时会原样返回字符串），这里不能再抛
 function fmtAuditJson(v) {
   if (v === null || v === undefined) return ''
   return typeof v === 'string' ? v : JSON.stringify(v, null, 2)
 }
 
+let auditLoadSeq = 0
 async function loadAuditLogs() {
+  const seq = ++auditLoadSeq
   auditLoading.value = true
   try {
     const params = { page: auditPage.value, pageSize: auditPageSize.value }
@@ -1406,15 +1399,17 @@ async function loadAuditLogs() {
     }
     // request 拦截器已剥掉外层 {code,data,message}，此处 res 即 payload
     const res = await getAuditLogs(params)
+    if (seq !== auditLoadSeq) return
     auditLogs.value = (res && res.list) || []
     auditTotal.value = (res && res.total) || 0
     if (res && res.filters) auditFilterOptions.value = res.filters
   } catch (e) {
+    if (seq !== auditLoadSeq) return
     // 非管理员等场景由拦截器提示，这里只保证表格不留上一页的陈旧数据
     auditLogs.value = []
     auditTotal.value = 0
   } finally {
-    auditLoading.value = false
+    if (seq === auditLoadSeq) auditLoading.value = false
   }
 }
 
@@ -1759,7 +1754,7 @@ const loadSettings = async () => {
   transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 
   &:hover {
-    background: transparent;
+    background: var(--t-surface-hover);
   }
 
   &.active {
@@ -1812,7 +1807,7 @@ const loadSettings = async () => {
 }
 
 .section-title {
-  font-size: var(--t-fs-2xl);
+  font-size: var(--t-fs-xl);
   font-weight: 600;
   color: var(--t-text-1);
   margin: 0 0 var(--t-spacing-md);
@@ -2116,11 +2111,7 @@ const loadSettings = async () => {
   padding: 20px;
 }
 
-.unit-text {
-  margin-left: 8px;
-  font-size: var(--t-fs-base);
-  color: var(--t-text-2);
-}
+
 
 // 导入/导出/恢复 确认弹窗
 .confirm-body {

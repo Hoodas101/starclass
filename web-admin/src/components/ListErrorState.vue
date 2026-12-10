@@ -41,8 +41,15 @@ defineEmits(['retry'])
   box-sizing: border-box;
 }
 .list-error__icon {
-  color: var(--t-danger, #FF3B30);
-  margin-bottom: 14px;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--t-radius-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--t-danger) 10%, transparent);
+  color: var(--t-danger);
+  margin-bottom: 16px;
 }
 .list-error__title {
   margin: 0 0 6px;

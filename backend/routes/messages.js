@@ -7,7 +7,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-const { generateId, success, fail, safeFail, getOpenId, now, isAdminReq, escapeLike } = require('../utils');
+const { generateId, success, fail, safeFail, getOpenId, now, dayStartMs, dayEndInclusiveMs, isAdminReq, escapeLike } = require('../utils');
 const { generateRenewalNotifications } = require('../utils/renewal');
 
 // priority / summary / category / is_broadcast / group_name 列已收编至 migrations/011
@@ -493,7 +493,7 @@ router.get('/admin/list', (req, res) => {
     if (startDate) {
       const v = String(startDate);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return res.json(fail('开始日期格式应为 YYYY-MM-DD'));
-      const t = new Date(v + 'T00:00:00').getTime();
+      const t = dayStartMs(v);
       if (!Number.isFinite(t)) return res.json(fail('开始日期不合法'));
       where += ' AND created_at >= ?';
       params.push(t);
@@ -501,7 +501,7 @@ router.get('/admin/list', (req, res) => {
     if (endDate) {
       const v = String(endDate);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return res.json(fail('结束日期格式应为 YYYY-MM-DD'));
-      const t = new Date(v + 'T23:59:59.999').getTime();
+      const t = dayEndInclusiveMs(v);
       if (!Number.isFinite(t)) return res.json(fail('结束日期不合法'));
       where += ' AND created_at <= ?';
       params.push(t);

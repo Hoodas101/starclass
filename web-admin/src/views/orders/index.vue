@@ -86,6 +86,7 @@
         :data="sortedOrders"
         v-loading="loading"
         size="small"
+        empty-text="暂无销售订单"
         @filter-change="onColumnFilter"
         @row-click="openOrderDetail"
         row-class-name="clickable-row"
@@ -488,8 +489,6 @@ import {
   getStudents,
   getStudentOptions,
   getCardTypes,
-  getSettings,
-  saveSettings,
   getExport,
   getStaffOptions
 } from '@/api/modules'
@@ -499,13 +498,9 @@ import ImportCsvDialog from '@/components/ImportCsvDialog.vue'
 import ColumnSettingsDialog from '@/components/ColumnSettingsDialog.vue'
 import TableViewBar from '@/components/TableViewBar.vue'
 import SortableHeader from '@/components/SortableHeader.vue'
-// 多维表格：排序（三态/多列/空值末尾）、列宽（canvas 实测 + 手动微调）、视图（整套快照）
-import { sortRows, toggleSort, sortStateOf, sortPriorityOf } from '@/utils/tableSort'
-import { computeAutoWidths, resolveColumnWidths, headerExtra } from '@/utils/tableWidth'
-import { allViews, makeView, userViews, VIEW_ALL, VIEW_FILTERED } from '@/utils/tableView'
-// 金额统一走全站口径（整数元 + 千分位）：裸 toLocaleString() 未固定小数位，
-// 浮点累加误差会漏出 `¥3,029.9`，与同列 `¥4,997` 两种写法并存，用户会以为金额变了。
-import { formatMoney } from '@/utils/format'
+import { useTableKit, headerExtra } from '@/composables/useTableKit'
+// 金额统一走全站口径（整数元 + 千分位），日期走全站 YYYY-MM-DD
+import { formatMoney, formatDate as formatDateStd } from '@/utils/format'
 import StatusDot from '@/components/StatusDot.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ExportDialog from '@/components/ExportDialog.vue'
@@ -519,9 +514,6 @@ const userStore = useUserStore()
 const t = settingsStore.t
 // 退款、取消订单等写操作后端均为 isAdminReq，按钮需按角色显隐
 const isAdmin = computed(() => userStore.userRole === 'admin')
-// GT-03：列配置 GET 对全体员工开放，但 PUT /settings 仅管理员可写。
-// 非管理员不展示保存入口，也不发起注定 403 的写请求。
-const canSaveColumns = computed(() => isAdmin.value)
 
 const route = useRoute()
 const router = useRouter()
@@ -631,216 +623,6 @@ const DEFAULT_COLUMN_SETTINGS = {
   seq: true, orderNo: true, student: true, phone: true, item: true, amount: true,
   salesperson: true, date: true, status: true, remark: true,
 }
-const columnSettings = ref({ ...DEFAULT_COLUMN_SETTINGS })
-
-// 按用户设置的顺序渲染列
-const visibleCols = computed(() => {
-  const order = Array.isArray(columnSettings.value.order) ? columnSettings.value.order : []
-  const all = orderColumnDefs.filter((c) => columnSettings.value[c.key] !== false)
-  // 自定义字段（用户可添加/删除/隐藏）
-  const customs = (columnSettings.value.customFields || [])
-    .filter((k) => columnSettings.value[k] !== false)
-    .map((k) => ({ key: k, label: k, custom: true, minWidth: 100, tooltip: true }))
-  const merged = [...all, ...customs]
-  const ordered = order.map((k) => merged.find((c) => c.key === k)).filter(Boolean)
-  const rest = merged.filter((c) => !order.includes(c.key))
-  return [...ordered, ...rest]
-})
-
-// ==== 多维表格状态：排序 / 列宽 / 视图（与列显隐、顺序一起存进 orders_columns）====
-const sorts = ref([])
-const customWidths = ref({})
-const autoColumnWidth = ref(true)
-const activeViewId = ref(VIEW_FILTERED)
-
-
-// 单元格纯文本：供列宽实测（与模板渲染保持一致，否则量出的宽度对不上）
-const cellText = (col, row) => {
-  switch (col.key) {
-    case 'seq': return '9999'
-    case 'orderNo': return row.order_no || ''
-    case 'student': return row.student_name || ''
-    case 'phone': return row.parent_phone || ''
-    case 'item': return row.item_name || t(row.order_type) || row.order_type || ''
-    case 'amount': return formatMoney(row.payable_amount)
-    case 'salesperson': return row.salesperson || ''
-    case 'date': return formatDate(row.paid_at || row.created_at)
-    case 'status': return statusTextMap[row.status] || row.status || ''
-    case 'remark': return row.remark || ''
-    default: return row[col.key] == null ? '' : String(row[col.key])
-  }
-}
-
-// 排序取值：金额/日期按数值或时间戳比，其余按文本（中文走拼音序）
-const sortValueOf = (key, row) => {
-  switch (key) {
-    case 'amount': return Number(row.payable_amount || 0)
-    case 'date': return row.paid_at || row.created_at || null
-    case 'status': return statusTextMap[row.status] || row.status || ''
-    default: return cellText({ key }, row)
-  }
-}
-
-// 排序后的列表（纯前端，作用于当前页 —— 表格类产品的常规语义）
-const sortedOrders = computed(() => sortRows(orders.value, sorts.value, sortValueOf))
-
-// 自适应列宽：按当前页数据实测文本像素；关闭时退回列定义宽度
-const autoWidths = computed(() => {
-  const cols = visibleCols.value
-  if (!autoColumnWidth.value) {
-    const out = {}
-    for (const c of cols) out[c.key] = c.minWidth || 80
-    return out
-  }
-  // 必须把 extra（表头排序箭头/筛选触发器占位）注入列定义，否则 P2-2 的预留不会生效
-  const colsWithExtra = cols.map((c) => ({ ...c, extra: headerExtra(c) }))
-  return computeAutoWidths(colsWithExtra, sortedOrders.value, { textOf: (col, row) => cellText(col, row) })
-})
-
-// 最终列宽绑定（P2-3：存在任何手动列宽时全部列固定 width，避免相邻 min-width 列被压缩）
-const colWidths = computed(() => resolveColumnWidths(visibleCols.value, customWidths.value, autoWidths.value))
-
-const sortState = (key) => sortStateOf(sorts.value, key)
-const sortPriority = (key) => sortPriorityOf(sorts.value, key)
-
-// 点列头：升序 → 降序 → 取消；按住 Shift/Cmd 点击追加为次级排序
-const onSortColumn = (key, { additive } = {}) => {
-  sorts.value = toggleSort(sorts.value, key, additive)
-  persistViews()
-}
-
-// 保存字段设置：`orders_columns` 是「一个键 = 一整个对象」的覆盖语义，前端持有的只是
-// 打开页面那一刻的快照，直接写回会抹掉期间其他写入。改为「先重读服务端 → 按本页管理的键合并 → 写回」。
-const persistColumns = async (next) => {
-  if (!canSaveColumns.value) return
-  let remote = {}
-  try {
-    const cur = await getSettings()
-    remote = (cur && cur.orders_columns) || {}
-  } catch (e) {
-    await saveSettings({ orders_columns: next })
-    return
-  }
-  const merged = { ...remote, ...next }
-  columnSettings.value = merged
-  await saveSettings({ orders_columns: merged })
-}
-
-const saveColumns = async (settings) => {
-  try {
-    await persistColumns(settings)
-    ElMessage.success('字段设置已保存')
-  } catch (e) {
-    // 这里不是请求错误（拦截器管不到），必须自己提示：否则保存失败也照常关弹窗
-    ElMessage.error('字段设置保存失败，请重试')
-  }
-}
-
-// ==== 视图：筛选 + 排序 + 字段顺序 + 列宽 的整套快照 ====
-const views = ref([])
-const viewList = computed(() => allViews(views.value, { __all__: '全部订单' }))
-
-const currentSnapshot = () => ({
-  filters: { status: filterStatus.value, range: dateRange.value || null },
-  sorts: sorts.value,
-  order: columnSettings.value.order || [],
-  widths: customWidths.value,
-})
-
-// 300ms 去抖：连续点列头会连发写入，既保证「点了就生效」，又避免写入风暴
-// 与「读远端 → 合并 → 写回」在并发下互相覆盖导致先后错序
-let persistTimer = null
-const persistViews = () => {
-  clearTimeout(persistTimer)
-  persistTimer = setTimeout(() => {
-    persistColumns({
-      ...columnSettings.value,
-      sorts: sorts.value,
-      widths: customWidths.value,
-      autoColumnWidth: autoColumnWidth.value,
-      views: views.value,
-      activeViewId: activeViewId.value,
-    }).catch(() => { /* 拦截器已提示 */ })
-  }, 300)
-}
-
-const applyView = (id) => {
-  activeViewId.value = id
-  // 「当前筛选」= 保持现状（它不是快照，而是「我正在用的筛选态」）
-  if (id === VIEW_FILTERED) return
-  const v = id === VIEW_ALL
-    ? { filters: {}, sorts: [], order: [], widths: {} }
-    : userViews(views.value).find((x) => x.id === id)
-  if (!v) return
-  filterStatus.value = (v.filters && v.filters.status) || ''
-  dateRange.value = (v.filters && v.filters.range) || null
-  sorts.value = Array.isArray(v.sorts) ? v.sorts : []
-  customWidths.value = v.widths || {}
-  // 空数组同样要应用：它代表「回到默认列定义顺序」。此前只在非空时写入，
-  // 于是切到「全部」视图后仍保留着上一次的自定义列序。
-  if (Array.isArray(v.order)) columnSettings.value = { ...columnSettings.value, order: v.order }
-  onFilterChange()
-  persistViews()
-}
-
-const createView = (name) => {
-  const v = makeView(name, currentSnapshot())
-  views.value = [...views.value, v]
-  activeViewId.value = v.id
-  persistViews()
-  ElMessage.success(`已保存视图「${v.name}」`)
-}
-
-const renameView = (id, name) => {
-  views.value = views.value.map((v) => (v.id === id ? { ...v, name } : v))
-  persistViews()
-}
-
-const removeView = (id) => {
-  views.value = views.value.filter((v) => v.id !== id)
-  if (activeViewId.value === id) activeViewId.value = VIEW_FILTERED
-  persistViews()
-}
-
-// 「点了就生效」：列宽微调与自适应开关即时落盘
-const resetColumnWidths = () => {
-  customWidths.value = {}
-  persistViews()
-}
-
-// 表头拖拽调列宽：与「字段设置 → 列宽」写同一份存储（customWidths），松手即落盘
-const onResizeColumn = (key, w) => {
-  customWidths.value = { ...customWidths.value, [key]: w }
-  persistViews()
-}
-const onWidthsChange = (w) => {
-  customWidths.value = w
-  persistViews()
-}
-const onAutoWidthChange = (v) => {
-  autoColumnWidth.value = !!v
-  persistViews()
-}
-
-// 列设置由后端 orders_columns 读取
-const loadColumnSettings = async () => {
-  try {
-    const data = await getSettings()
-    if (data?.orders_columns) {
-      const s = data.orders_columns
-      columnSettings.value = { ...DEFAULT_COLUMN_SETTINGS, ...s }
-      // 多维表格配置与列显隐同存一个键（orders_columns）
-      sorts.value = Array.isArray(s.sorts) ? s.sorts : []
-      customWidths.value = s.widths || {}
-      if (s.autoColumnWidth === false) autoColumnWidth.value = false
-      views.value = userViews(s.views)
-      activeViewId.value = s.activeViewId || VIEW_FILTERED
-    }
-  } catch (e) {
-    // 使用默认值
-  }
-}
-
 const statusTypeMap = {
   paid: 'success',
   pending: 'warning',
@@ -869,12 +651,88 @@ const statusTextMap = {
 }
 
 const orders = ref([])
+const formatDate = (v) => (v ? formatDateStd(v, '-') : '-')
 
-const formatDate = (v) => {
-  if (!v) return '-'
-  const n = Number(v)
-  if (Number.isNaN(n)) return String(v)
-  return dayjs(n).format('YYYY-MM-DD')
+// 单元格纯文本：供列宽实测（与模板渲染保持一致）
+const cellText = (col, row) => {
+  switch (col.key) {
+    case 'seq': return '9999'
+    case 'orderNo': return row.order_no || ''
+    case 'student': return row.student_name || ''
+    case 'phone': return row.parent_phone || ''
+    case 'item': return row.item_name || t(row.order_type) || row.order_type || ''
+    case 'amount': return formatMoney(row.payable_amount)
+    case 'salesperson': return row.salesperson || ''
+    case 'date': return formatDate(row.paid_at || row.created_at)
+    case 'status': return statusTextMap[row.status] || row.status || ''
+    case 'remark': return row.remark || ''
+    default: return row[col.key] == null ? '' : String(row[col.key])
+  }
+}
+
+// 排序取值：金额/日期按数值或时间戳比，其余按文本（中文走拼音序）
+const sortValueOf = (key, row) => {
+  switch (key) {
+    case 'amount': return Number(row.payable_amount || 0)
+    case 'date': return row.paid_at || row.created_at || null
+    case 'status': return statusTextMap[row.status] || row.status || ''
+    default: return cellText({ key }, row)
+  }
+}
+
+// 多维表格能力统一走 useTableKit（排序 / 列宽 / 视图 / 字段持久化）
+const {
+  settings: columnSettings,
+  visibleDefs: visibleCols,
+  colWidths,
+  sortedRows: sortedOrders,
+  sortState,
+  sortPriority,
+  onSort: onSortColumn,
+  customWidths,
+  autoColumnWidth,
+  onResize: onResizeColumn,
+  resetWidths: resetColumnWidths,
+  onWidthsChange,
+  onAutoWidthChange,
+  viewList,
+  activeViewId,
+  applyView: kitApplyView,
+  createView: kitCreateView,
+  renameView,
+  removeView,
+  load: loadColumnSettings,
+  saveSettingsNow,
+  canPersist: canSaveColumns,
+} = useTableKit({
+  settingsKey: 'orders_columns',
+  defs: () => orderColumnDefs,
+  rows: orders,
+  textOf: cellText,
+  getValue: sortValueOf,
+  defaults: DEFAULT_COLUMN_SETTINGS,
+  extraOf: headerExtra,
+  viewLabels: { __all__: '全部订单' },
+})
+
+const saveColumns = async (settings) => {
+  try {
+    await saveSettingsNow(settings)
+    ElMessage.success('字段设置已保存')
+  } catch (e) {
+    ElMessage.error('字段设置保存失败，请重试')
+  }
+}
+
+const applyView = (id) => kitApplyView(id, (f) => {
+  filterStatus.value = f.status || ''
+  dateRange.value = f.range || null
+  onFilterChange()
+})
+
+const createView = (name) => {
+  const v = kitCreateView(name, { status: filterStatus.value, range: dateRange.value || null })
+  ElMessage.success(`已保存视图「${v.name}」`)
 }
 
 const error = ref('')
@@ -1344,7 +1202,7 @@ const loadStaffOptions = async () => {
 
   .order-stat-value {
     font-size: var(--t-fs-3xl);
-    font-weight: 900;
+    font-weight: 700;
     color: var(--t-text-1);
     font-variant-numeric: tabular-nums;
     line-height: 1.1;

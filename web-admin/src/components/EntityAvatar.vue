@@ -37,6 +37,7 @@ const initials = computed(() => {
   border-radius: 12px;
   overflow: hidden;
   user-select: none;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06);
   transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 
   &.size-xs { width: 22px; height: 22px; border-radius: 8px; font-size: var(--t-fs-2xs); }

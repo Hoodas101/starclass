@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const db = require('../db');
 // attendanceRate 别名 calcAttendanceRate：本文件 /:id/stats 内已有同名局部变量，
 // 直接解构会同名遮蔽。到场率口径全站唯一，必须复用而非另写公式。
-const { generateId, success, fail, safeFail, getOpenId, getActor, recordAudit, escapeLike, now, formatDate, normalizeDateInput, parsePagination, isStaffReq, isCoachReq, hasPerm, getReqUser, isAdminReq, JWT_SECRET: QR_SECRET, attendanceRate: calcAttendanceRate } = require('../utils');
+const { generateId, success, fail, safeFail, getOpenId, getActor, recordAudit, escapeLike, now, formatDate, normalizeDateInput, parsePagination, isStaffReq, isCoachReq, hasPerm, getReqUser, isAdminReq, JWT_SECRET: QR_SECRET, attendanceRate: calcAttendanceRate, isValidDateStr, isUniqueViolation, fileRowOf } = require('../utils');
 const { parseItems } = require('../utils/items');
 // 流失阈值唯一来源（settings.churn_rules）——与 followups / growth 同源，
 // 避免同一学员在不同页面被判定为「流失」的时间不一致
@@ -24,6 +24,8 @@ const { getChurnRules } = require('../utils/churn');
 const { findDuplicateStudents, normalizePhone, PHONE_RE } = require('../utils/duplicate');
 // 已删除 / 已归档学员的排除条件（学员下拉与 growth 预警共用同一判据）
 const { ACTIVE_STUDENT_SQL } = require('../utils/student-state');
+// 成员基础校验、会员编号递增与家长账号绑定（建档 / 导入 / 线索转化共用）
+const { validateStudentBasics, maxMemberNoSeq, nextMemberNo, ensureParentBinding } = require('../utils/student-basics');
 
 /**
  * 成员财务字段（累计消费 / 购买次数 / 最近购买日）的可见性，与 /api/finance/* 模块级权限对齐。
@@ -35,19 +37,12 @@ const canSeeStudentFinance = (req) => hasPerm(getReqUser(req), 'finance');
 // member_no / archived / qr_exp 列已收编至 migrations/011。
 // 会员编号回填：只补空号（从现有最大编号继续），绝不重排已有编号——
 // 编号被 auth.js bindStudent 用于区分同名学员，整体重排会破坏对账与绑定。
-function nextMemberNo() {
-  const rows = db.prepare("SELECT member_no FROM students WHERE member_no LIKE 'NO-%'").all();
-  const max = rows
-    .map(x => { const m = /^NO-(\d+)$/.exec(x.member_no || ''); return m ? parseInt(m[1], 10) : 0; })
-    .reduce((a, b) => Math.max(a, b), 0);
-  return `NO-${String(max + 1).padStart(4, '0')}`;
-}
 function backfillEmptyMemberNo() {
   try {
     const empties = db.prepare("SELECT id FROM students WHERE member_no = '' OR member_no IS NULL ORDER BY created_at ASC, id ASC").all();
     if (!empties.length) return;
     const upd = db.prepare('UPDATE students SET member_no = ? WHERE id = ?');
-    let n = Number((/^NO-(\d+)$/.exec(nextMemberNo())[1])) - 1;
+    let n = maxMemberNoSeq(db);
     const tx = db.transaction(() => {
       empties.forEach(s => {
         n += 1;
@@ -58,31 +53,6 @@ function backfillEmptyMemberNo() {
   } catch (e) { /* 回填失败不阻塞启动 */ }
 }
 backfillEmptyMemberNo();
-
-/**
- * 是否为「唯一约束冲突」（SQLite SQLITE_CONSTRAINT_UNIQUE）。
- * 建档时的会员编号是「先查最大值再 +1」的竞态写法，迁移 027 已给 member_no
- * 建部分唯一索引兜底；据此识别「编号撞车」并重试，而不是把整个建档判为失败。
- */
-function isUniqueViolation(e) {
-  const code = e && e.code;
-  return code === 'SQLITE_CONSTRAINT_UNIQUE'
-    || /UNIQUE constraint failed/i.test(String((e && e.message) || ''));
-}
-
-/**
- * 校验 YYYY-MM-DD 生日是否**真实存在**。
- * 不能只跑正则：2015-02-29 这类不存在的日期会被 SQLite 宽松的 date() 静默归一成
- * 2015-03-01 后入库，孩子的年龄从此错一天且无人察觉。
- * @param {string} s 待校验字符串
- * @returns {boolean}
- */
-function isValidDateStr(s) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const [y, m, d] = s.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
-}
 
 /**
  * 校验可空的身体数据（身高/体重/BMI）。空值（undefined/null/''）视为「未填写」，
@@ -119,8 +89,6 @@ function canViewStudents(req) {
  * POST /api/students — 创建成员
  * Body: { name, gender, birthday, school, grade, hobby, remark, phone, parentName }
  */
-// 成员字段值域：建档 / 编辑 / 导入 / 线索转化建档共用同一判据（见 utils/student-basics）
-const { validateStudentBasics } = require('../utils/student-basics');
 
 router.post('/', (req, res) => {
   try {
@@ -217,7 +185,7 @@ router.post('/', (req, res) => {
             // join_date 是 TEXT 列且全站按 'YYYY-MM-DD' 字符串比较筛选（students.js 筛选分支）。
             // 此前写 String(now())（毫秒串 '1793...'），与既有 'YYYY-MM-DD' 行混用 →
             // 字符串比较下 '1...' < '2026-...' 恒不命中，按加入日期筛选/统计静默漏数。
-            remark || '', formatDate(now()), nextMemberNo(), now(), now());
+            remark || '', formatDate(now()), nextMemberNo(db), now(), now());
           inserted = true;
         } catch (e) {
           // 仅对「会员编号唯一冲突」重试；主键/其它唯一约束冲突直接抛出（重试无意义）
@@ -231,36 +199,15 @@ router.post('/', (req, res) => {
         throw e;
       }
 
-      // 录入家长手机号时，同时建立绑定关系与家长账号，便于手机号登录。
-      // 与批量导入走**同一判据**（utils/duplicate 的 normalizePhone + PHONE_RE）：先规范化
-      // 全角数字、空格、横线、+86/0086 前缀，再校验。原先这里用裸正则 ^1[3-9]\d{9}$，
-      // 于是「138 0013 8000」「+8613800138000」这类最常见的写法会静默跳过下面的家长账号
-      // 与绑定 —— 学员建好了、家长却永远登不上，之后所有家长通知都发不到人且无人察觉。
+      // 录入家长手机号时，复用公共 helper 建立家长账号与绑定（保留 wx_ openid）
       if (phoneOk) {
-        const parentNameVal = parentName || `${nameVal}家长`;
-        const openid = `phone_${phoneNorm}`;
-        const existingUser = db.prepare('SELECT id, openid FROM users WHERE phone = ?').get(phoneNorm);
-        if (!existingUser) {
-          db.prepare(`
-            INSERT INTO users (id, openid, phone, nickname, avatar, role, status, created_at, updated_at)
-            VALUES (?, ?, ?, ?, '', 'parent', 'active', ?, ?)
-          `).run(generateId('user_'), openid, phoneNorm, parentNameVal, now(), now());
-        } else {
-          // 保留微信身份账号的 openid（wx_ 前缀），避免再次微信登录时账号分裂
-          if (!String(existingUser.openid || '').startsWith('wx_')) {
-            db.prepare('UPDATE users SET openid = ? WHERE phone = ?').run(openid, phoneNorm);
-          }
-        }
-        // 绑定记录使用该手机号用户的实际 openid（微信身份为 wx_ 前缀），保证登录后可见绑定
-        const bindOpenid = existingUser ? String(existingUser.openid || '') : openid;
-        // 去重：同一成员同一家长手机号只保留一条绑定
-        const dupBind = db.prepare('SELECT 1 FROM parent_bindings WHERE student_id = ? AND parent_phone = ?').get(id, phoneNorm);
-        if (!dupBind) {
-          db.prepare(`
-            INSERT INTO parent_bindings (student_id, student_name, parent_name, parent_openid, parent_phone, relation, is_main, created_at)
-            VALUES (?, ?, ?, ?, ?, '家长', 1, ?)
-          `).run(id, nameVal, parentNameVal, bindOpenid, phoneNorm, now());
-        }
+        ensureParentBinding(db, {
+          studentId: id,
+          studentName: nameVal,
+          phone: phoneNorm,
+          parentName: parentName || `${nameVal}家长`,
+          timestamp: now(),
+        });
       }
 
       // 新建成员会分配会员编号并可能创建家长账号/绑定，需留痕（与业务写入同一事务，回滚时一并撤销）
@@ -311,16 +258,6 @@ const STUDENT_STATUS_MAP = {
 };
 const VALID_STUDENT_STATUS = ['active', 'paused', 'refunded', 'churn', 'graduated'];
 
-/**
- * 导入行的「文件行号」：前端 csvToObjects 会把每条提交对象挂上原始文件行号 `_fileRow`
- *（含被跳过的标题行）。此前后端一律用 `idx + 2` 按提交数组下标推算，而必填缺失行会被
- * 前端先丢弃 —— 缺失行夹在中间时偏移逐行累积，用户按提示回 Excel 找不到那一行。
- * 拿不到 `_fileRow` 时退回 `idx + 2`，兼容旧调用方。
- */
-const fileRowOf = (r, idx) => {
-  const n = Number(r && r._fileRow);
-  return Number.isFinite(n) && n > 0 ? n : idx + 2;
-};
 
 /**
  * POST /api/students/import — 批量导入成员（CSV 解析后由前端提交 JSON）
@@ -472,28 +409,13 @@ router.post('/import', (req, res) => {
           String(r.grade || '').trim(), String(r.level || '').trim(), String(r.remark || '').trim(), statusVal, joinDateVal, t, t);
 
         if (phoneOk) {
-          const parentNameVal = String(r.parentName || '').trim() || `${name}家长`;
-          const openid = `phone_${phone}`;
-          const existingUser = db.prepare('SELECT id, openid FROM users WHERE phone = ?').get(phone);
-          if (!existingUser) {
-            db.prepare(`
-              INSERT INTO users (id, openid, phone, nickname, avatar, role, status, created_at, updated_at)
-              VALUES (?, ?, ?, ?, '', 'parent', 'active', ?, ?)
-            `).run(generateId('user_'), openid, phone, parentNameVal, t, t);
-          } else {
-            // 保留微信身份账号的 openid（wx_ 前缀），避免再次微信登录时账号分裂
-            if (!String(existingUser.openid || '').startsWith('wx_')) {
-              db.prepare('UPDATE users SET openid = ? WHERE phone = ?').run(openid, phone);
-            }
-          }
-          const bindOpenid = existingUser ? String(existingUser.openid || '') : openid;
-          const dupBind = db.prepare('SELECT 1 FROM parent_bindings WHERE student_id = ? AND parent_phone = ?').get(id, phone);
-          if (!dupBind) {
-            db.prepare(`
-              INSERT INTO parent_bindings (student_id, student_name, parent_name, parent_openid, parent_phone, relation, is_main, created_at)
-              VALUES (?, ?, ?, ?, ?, '家长', 1, ?)
-            `).run(id, name, parentNameVal, bindOpenid, phone, t);
-          }
+          ensureParentBinding(db, {
+            studentId: id,
+            studentName: name,
+            phone,
+            parentName: String(r.parentName || '').trim() || `${name}家长`,
+            timestamp: t,
+          });
         }
         // 学员本身已建成功，一律计入成功列表（手机号问题不改变成功/失败判定）；
         // 但家长绑定到底建没建必须如实标出，供前端提示老师补录。
@@ -530,10 +452,7 @@ router.post('/import', (req, res) => {
       // 仅回填缺失的会员编号，保留已有编号（从现有最大值继续，不整体重排）
       const empty = db.prepare("SELECT COUNT(*) c FROM students WHERE member_no = '' OR member_no IS NULL").get().c;
       if (empty > 0) {
-        const maxNo = db.prepare("SELECT member_no FROM students WHERE member_no LIKE 'NO-%'").all()
-          .map(x => { const m = /^NO-(\d+)$/.exec(x.member_no || ''); return m ? parseInt(m[1], 10) : 0; })
-          .reduce((a, b) => Math.max(a, b), 0);
-        let next = maxNo;
+        let next = maxMemberNoSeq(db);
         const empties = db.prepare("SELECT id FROM students WHERE member_no = '' OR member_no IS NULL ORDER BY created_at ASC, id ASC").all();
         const upd = db.prepare("UPDATE students SET member_no = ? WHERE id = ?");
         empties.forEach(s => {
@@ -651,14 +570,9 @@ router.get('/', (req, res) => {
             WHERE mc4.student_id = s.id AND mc4.status = 'active') ASC,
           s.created_at DESC, s.id DESC`
       : 'ORDER BY s.created_at DESC, s.id DESC';
-    const list = db.prepare(`
+    const baseList = db.prepare(`
       SELECT s.id, s.member_no, s.archived, s.name, s.gender, s.birthday, s.school, s.grade, s.hobby, s.level, s.remark,
         s.status, s.join_date, s.created_at, s.updated_at,
-        -- 年龄改用「年份差 − 今年生日是否已过」计算，而非 (now - birthday)/365.25 后截断。
-        -- 旧写法在生日当天及之前约 3 个月都少算 1 岁（实测生日当天算出 9 应为 10），
-        -- 未来生日还会返回负数。守卫：生日晚于今天视为无效 → NULL；未填/非法 → NULL
-        --（与前端「未填写」展示统一，不再出现 age=NULL 与「0 岁」两套口径并存）。
-        -- 注意：分龄段（min_age/max_age）一旦启用，本处口径修正会让分龄结果整体右移一岁。
         CASE
           WHEN s.birthday IS NOT NULL AND s.birthday != ''
             AND date(s.birthday) IS NOT NULL
@@ -666,45 +580,114 @@ router.get('/', (req, res) => {
           THEN CAST(strftime('%Y', 'now', '+8 hours') AS INTEGER) - CAST(strftime('%Y', s.birthday) AS INTEGER)
             - (strftime('%m-%d', 'now', '+8 hours') < strftime('%m-%d', s.birthday))
           ELSE NULL
-        END AS age,
-        (SELECT COALESCE(SUM(mc.remaining_classes), 0) FROM member_cards mc
-          WHERE mc.student_id = s.id AND mc.status = 'active' AND mc.billing_mode = 'count'
-            AND mc.expires_at > strftime('%s','now')*1000) AS remaining_classes,
-        (SELECT COUNT(*) FROM member_cards mc
-          WHERE mc.student_id = s.id AND mc.status = 'active' AND mc.billing_mode = 'time'
-            AND mc.expires_at > strftime('%s','now')*1000) AS time_card_count,
-        (CASE
-          WHEN EXISTS (SELECT 1 FROM member_cards mc WHERE mc.student_id = s.id AND mc.status = 'active' AND mc.expires_at > strftime('%s','now')*1000) THEN 'active'
-          WHEN EXISTS (SELECT 1 FROM member_cards mc WHERE mc.student_id = s.id AND mc.status = 'paused') THEN 'paused'
-          WHEN EXISTS (SELECT 1 FROM member_cards mc WHERE mc.student_id = s.id AND mc.status = 'refunded') THEN 'refunded'
-          WHEN EXISTS (SELECT 1 FROM member_cards mc WHERE mc.student_id = s.id)
-            AND NOT EXISTS (SELECT 1 FROM attendances a WHERE a.student_id = s.id AND a.date >= date('now', '+8 hours', '-${churnDays} days')) THEN 'churn'
-          WHEN EXISTS (SELECT 1 FROM member_cards mc WHERE mc.student_id = s.id) THEN 'graduated'
-          ELSE 'none'
-        END) AS mem_status,
-        (SELECT MAX(mc.expires_at) FROM member_cards mc
-          WHERE mc.student_id = s.id AND mc.status = 'active') AS expires_at,
-        (SELECT mc.activated_at FROM member_cards mc
-          WHERE mc.student_id = s.id AND mc.status = 'active' ORDER BY mc.expires_at DESC LIMIT 1) AS card_start_date,
-        (SELECT mc.card_type_name FROM member_cards mc
-          WHERE mc.student_id = s.id AND mc.status = 'active' ORDER BY mc.expires_at DESC LIMIT 1) AS card_type_name,
-        (SELECT COALESCE(SUM(o.payable_amount), 0) FROM orders o
-          WHERE o.student_id = s.id AND o.status = 'paid') AS total_spent,
-        (SELECT COUNT(*) FROM orders o
-          WHERE o.student_id = s.id AND o.status = 'paid') AS purchase_count,
-        (SELECT MAX(o.paid_at) FROM orders o
-          WHERE o.student_id = s.id AND o.status = 'paid') AS latest_purchase_date,
-        (SELECT e.course_name FROM enrollments e
-          WHERE e.student_id = s.id AND e.status = 'active' ORDER BY e.created_at DESC LIMIT 1) AS project,
-        (SELECT pb.parent_phone FROM parent_bindings pb
-          WHERE pb.student_id = s.id ORDER BY pb.is_main DESC, pb.id ASC LIMIT 1) AS parent_phone,
-        (SELECT pb.parent_name FROM parent_bindings pb
-          WHERE pb.student_id = s.id ORDER BY pb.is_main DESC, pb.id ASC LIMIT 1) AS parent_name,
-        (SELECT MAX(a.checkin_time) FROM attendances a
-          WHERE a.student_id = s.id) AS last_activity_at
+        END AS age
       FROM students s ${where}
       ${orderBy} LIMIT ? OFFSET ?
     `).all(...params, pageSize, offset);
+
+    // 先分页再按当前页 student_id IN (...) 批量聚合（5 次索引查询替代每行 16+ 关联子查询）
+    const nowMs = Date.now();
+    const churnCutoffDate = formatDate(nowMs - churnDays * 86400000);
+    const cardAgg = new Map();
+    const orderAgg = new Map();
+    const projectMap = new Map();
+    const parentMap = new Map();
+    const attAgg = new Map();
+    if (baseList.length > 0) {
+      const ids = baseList.map((r) => r.id);
+      const ph = ids.map(() => '?').join(',');
+      for (const mc of db.prepare(`
+        SELECT student_id, status, billing_mode, remaining_classes, expires_at, activated_at, card_type_name
+        FROM member_cards WHERE student_id IN (${ph})
+      `).all(...ids)) {
+        let agg = cardAgg.get(mc.student_id);
+        if (!agg) {
+          agg = {
+            remaining_classes: 0, time_card_count: 0,
+            expires_at: null, card_start_date: null, card_type_name: null,
+            hasActiveUnexpired: false, hasPaused: false, hasRefunded: false, hasAnyCard: false,
+          };
+          cardAgg.set(mc.student_id, agg);
+        }
+        agg.hasAnyCard = true;
+        const exp = Number(mc.expires_at) || 0;
+        if (mc.status === 'active') {
+          if (exp > nowMs) {
+            agg.hasActiveUnexpired = true;
+            if (mc.billing_mode === 'count') agg.remaining_classes += Number(mc.remaining_classes) || 0;
+            else if (mc.billing_mode === 'time') agg.time_card_count += 1;
+          }
+          if (agg.expires_at === null || exp > agg.expires_at) {
+            agg.expires_at = mc.expires_at;
+            agg.card_start_date = mc.activated_at;
+            agg.card_type_name = mc.card_type_name;
+          }
+        } else if (mc.status === 'paused') {
+          agg.hasPaused = true;
+        } else if (mc.status === 'refunded') {
+          agg.hasRefunded = true;
+        }
+      }
+      for (const o of db.prepare(`
+        SELECT student_id, COALESCE(SUM(payable_amount), 0) AS total_spent,
+               COUNT(*) AS purchase_count, MAX(paid_at) AS latest_purchase_date
+        FROM orders WHERE student_id IN (${ph}) AND status = 'paid'
+        GROUP BY student_id
+      `).all(...ids)) {
+        orderAgg.set(o.student_id, o);
+      }
+      for (const e of db.prepare(`
+        SELECT student_id, course_name FROM enrollments
+        WHERE student_id IN (${ph}) AND status = 'active'
+        ORDER BY created_at DESC
+      `).all(...ids)) {
+        if (!projectMap.has(e.student_id)) projectMap.set(e.student_id, e.course_name);
+      }
+      for (const pb of db.prepare(`
+        SELECT student_id, parent_phone, parent_name FROM parent_bindings
+        WHERE student_id IN (${ph})
+        ORDER BY is_main DESC, id ASC
+      `).all(...ids)) {
+        if (!parentMap.has(pb.student_id)) parentMap.set(pb.student_id, pb);
+      }
+      for (const a of db.prepare(`
+        SELECT student_id, MAX(checkin_time) AS last_activity_at,
+               MAX(CASE WHEN date >= ? THEN 1 ELSE 0 END) AS has_recent_att
+        FROM attendances WHERE student_id IN (${ph})
+        GROUP BY student_id
+      `).all(churnCutoffDate, ...ids)) {
+        attAgg.set(a.student_id, a);
+      }
+    }
+    const list = baseList.map((r) => {
+      const ca = cardAgg.get(r.id);
+      const oa = orderAgg.get(r.id);
+      const pb = parentMap.get(r.id);
+      const aa = attAgg.get(r.id);
+      const hasRecentAtt = !!(aa && aa.has_recent_att);
+      const mem_status = ca && ca.hasActiveUnexpired ? 'active'
+        : ca && ca.hasPaused ? 'paused'
+        : ca && ca.hasRefunded ? 'refunded'
+        : (ca && ca.hasAnyCard && !hasRecentAtt) ? 'churn'
+        : ca && ca.hasAnyCard ? 'graduated'
+        : 'none';
+      return {
+        ...r,
+        remaining_classes: ca ? ca.remaining_classes : 0,
+        time_card_count: ca ? ca.time_card_count : 0,
+        mem_status,
+        expires_at: ca ? ca.expires_at : null,
+        card_start_date: ca ? ca.card_start_date : null,
+        card_type_name: ca ? ca.card_type_name : null,
+        total_spent: oa ? oa.total_spent : 0,
+        purchase_count: oa ? oa.purchase_count : 0,
+        latest_purchase_date: oa ? oa.latest_purchase_date : null,
+        project: projectMap.has(r.id) ? projectMap.get(r.id) : null,
+        parent_phone: pb ? pb.parent_phone : null,
+        parent_name: pb ? pb.parent_name : null,
+        last_activity_at: aa ? aa.last_activity_at : null,
+      };
+    });
 
     // 状态展示：已删除（status='refunded'）优先 —— 它只由 DELETE 写入，是学员自身的记录；
     // 其次是归档；最后才用会员卡派生状态（暂停/已结束/已退费/流失），避免列表恒显「正常」。
@@ -801,10 +784,9 @@ router.get('/my', (req, res) => {
 router.get('/home/data', (req, res) => {
   try {
     const openid = getOpenId(req);
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
-    const tomorrowDate = new Date(now.getTime() + 86400000);
-    const tomorrow = `${tomorrowDate.getFullYear()}-${String(tomorrowDate.getMonth()+1).padStart(2,'0')}-${String(tomorrowDate.getDate()).padStart(2,'0')}`;
+    const nowMs = Date.now();
+    const today = formatDate(nowMs);
+    const tomorrow = formatDate(nowMs + 86400000);
 
     let student = null;
     if (openid) {
@@ -862,7 +844,7 @@ router.get('/home/data', (req, res) => {
       }
     }
 
-    // 某一天的训练活动（今天 / 明天共用同一构建逻辑）
+    // 某一天的训练活动（今天 / 明天共用同一构建逻辑；批量查 enrollments/attendances 消除 N+1）
     const buildClassList = (dateStr) => {
       const list = [];
       // 家长首页此前无差别拉取全机构当日排期并按班分组，家长因此能看到其他班级、
@@ -880,17 +862,30 @@ router.get('/home/data', (req, res) => {
         where += ')';
       }
       const schedules = db.prepare(`SELECT * FROM schedules ${where} ORDER BY start_time ASC`).all(...params);
+      const enrBySched = new Map();
+      const checkedBySched = new Map();
+      if (schedules.length > 0) {
+        const sids = schedules.map((s) => s.id);
+        const sph = sids.map(() => '?').join(',');
+        for (const e of db.prepare(`
+          SELECT schedule_id, student_id, student_name FROM enrollments
+          WHERE schedule_id IN (${sph}) AND status = 'active'
+        `).all(...sids)) {
+          if (!enrBySched.has(e.schedule_id)) enrBySched.set(e.schedule_id, []);
+          enrBySched.get(e.schedule_id).push(e);
+        }
+        for (const a of db.prepare(`
+          SELECT schedule_id, COUNT(*) AS count FROM attendances
+          WHERE schedule_id IN (${sph}) AND status IN ('present','late')
+          GROUP BY schedule_id
+        `).all(...sids)) {
+          checkedBySched.set(a.schedule_id, a.count);
+        }
+      }
       for (const s of schedules) {
-        // 该活动报名状态（当前孩子是否已报名 + 报名孩子名单，供活动卡展示）
-        const enr = db.prepare(`
-          SELECT student_id, student_name FROM enrollments
-          WHERE schedule_id = ? AND status = 'active'
-        `).all(s.id);
-        // 已签到人数（供管理端今日活动卡统计）
-        const checkedIn = db.prepare(`
-          SELECT COUNT(*) as count FROM attendances
-          WHERE schedule_id = ? AND status IN ('present','late')
-        `).get(s.id).count;
+        const enr = enrBySched.get(s.id) || [];
+        const checkedIn = checkedBySched.get(s.id) || 0;
+        const myEnrolled = student ? enr.some((e) => e.student_id === student.id) : false;
         list.push({
           id: s.id,
           title: s.course_name,
@@ -903,11 +898,11 @@ router.get('/home/data', (req, res) => {
           group_name: s.group_name || '',
           group_course_id: s.group_course_id || '',
           maxStudents: s.max_students || 0,
-          isEnrolled: student ? enr.some((e) => e.student_id === student.id) : false,
+          isEnrolled: myEnrolled,
           enrolledNames: isStaff
             ? enr.map((e) => e.student_name).filter(Boolean).join('、')
             // 家长：只回自己孩子的姓名（且仅限孩子确实报了这场），否则为空
-            : (student && enr.some((e) => e.student_id === student.id) ? student.name : ''),
+            : (myEnrolled ? student.name : ''),
           enrolledCount: s.enrolled_count || enr.length,
           checkedInCount: checkedIn,
         });
@@ -1208,58 +1203,64 @@ router.put('/:id', requireAuth, (req, res) => {
           .run(now(), id);
         db.prepare("UPDATE points SET frozen = 0, updated_at = ? WHERE student_id = ?").run(now(), id);
       }
+
+      // 管理员可更新家长手机号/姓名绑定（收入同一事务，且多孩共用旧号时不得迁移原家长账号）
+      if (isAdmin && parentPhone) {
+        const openid = `phone_${parentPhone}`;
+        const existingParent = db.prepare('SELECT id, parent_phone FROM parent_bindings WHERE student_id = ? ORDER BY is_main DESC, id ASC LIMIT 1').get(id);
+        const oldPhone = existingParent ? String(existingParent.parent_phone || '') : '';
+        const parentNameVal = parentName || '家长';
+        // 确定目标手机号的用户账号（保留微信身份 openid）
+        let targetUser = db.prepare('SELECT id, openid FROM users WHERE phone = ?').get(parentPhone);
+        if (!targetUser && oldPhone && oldPhone !== parentPhone) {
+          // 若旧手机号仍绑定了其他兄弟姐妹，保留原家长账号不动，避免劫持其他孩子的家长登录态
+          const siblingUsesOldPhone = db.prepare(
+            'SELECT 1 FROM parent_bindings WHERE parent_phone = ? AND student_id != ? LIMIT 1'
+          ).get(oldPhone, id);
+          if (!siblingUsesOldPhone) {
+            const legacyUser = db.prepare('SELECT id, openid FROM users WHERE phone = ?').get(oldPhone);
+            if (legacyUser) {
+              // 将原家长账号迁移到新手机号，避免新手机号登录产生孤立账号
+              db.prepare('UPDATE users SET phone = ?, updated_at = ? WHERE id = ?')
+                .run(parentPhone, now(), legacyUser.id);
+              if (!String(legacyUser.openid || '').startsWith('wx_')) {
+                db.prepare('UPDATE users SET openid = ? WHERE id = ?').run(openid, legacyUser.id);
+              }
+              targetUser = { id: legacyUser.id, openid: legacyUser.openid };
+            }
+          }
+        }
+        if (!targetUser) {
+          db.prepare(`
+            INSERT INTO users (id, openid, phone, nickname, avatar, role, status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, '', 'parent', 'active', ?, ?)
+          `).run(generateId('user_'), openid, parentPhone, parentNameVal, now(), now());
+          targetUser = { id: '', openid };
+        } else if (!String(targetUser.openid || '').startsWith('wx_')) {
+          db.prepare('UPDATE users SET openid = ? WHERE id = ?').run(openid, targetUser.id);
+          targetUser.openid = openid;
+        }
+        // 绑定记录使用用户实际 openid（微信身份为 wx_ 前缀），保证登录后可见绑定
+        const bindOpenid = String(targetUser.openid || '');
+        if (existingParent) {
+          db.prepare('UPDATE parent_bindings SET parent_name = ?, parent_phone = ?, parent_openid = ? WHERE id = ?')
+            .run(parentNameVal, parentPhone, bindOpenid, existingParent.id);
+        } else {
+          // 去重：按手机号查找已有绑定，避免重复
+          const dupBind = db.prepare('SELECT id FROM parent_bindings WHERE student_id = ? AND parent_phone = ?').get(id, parentPhone);
+          if (dupBind) {
+            db.prepare('UPDATE parent_bindings SET parent_name = ?, parent_openid = ? WHERE id = ?')
+              .run(parentNameVal, bindOpenid, dupBind.id);
+          } else {
+            db.prepare(`
+              INSERT INTO parent_bindings (student_id, student_name, parent_name, parent_openid, parent_phone, relation, is_main, created_at)
+              VALUES (?, ?, ?, ?, ?, '家长', 1, ?)
+            `).run(id, name || existing.name, parentNameVal, bindOpenid, parentPhone, now());
+          }
+        }
+      }
     });
     applyAdminUpdate.immediate();
-
-    // 管理员可更新家长手机号/姓名绑定
-    if (isAdmin && parentPhone) {
-      const openid = `phone_${parentPhone}`;
-      const existingParent = db.prepare('SELECT id, parent_phone FROM parent_bindings WHERE student_id = ? ORDER BY is_main DESC, id ASC LIMIT 1').get(id);
-      const oldPhone = existingParent ? String(existingParent.parent_phone || '') : '';
-      const parentNameVal = parentName || '家长';
-      // 确定目标手机号的用户账号（保留微信身份 openid）
-      let targetUser = db.prepare('SELECT id, openid FROM users WHERE phone = ?').get(parentPhone);
-      if (!targetUser && oldPhone && oldPhone !== parentPhone) {
-        const legacyUser = db.prepare('SELECT id, openid FROM users WHERE phone = ?').get(oldPhone);
-        if (legacyUser) {
-          // 将原家长账号迁移到新手机号，避免新手机号登录产生孤立账号
-          db.prepare('UPDATE users SET phone = ?, updated_at = ? WHERE id = ?')
-            .run(parentPhone, now(), legacyUser.id);
-          if (!String(legacyUser.openid || '').startsWith('wx_')) {
-            db.prepare('UPDATE users SET openid = ? WHERE id = ?').run(openid, legacyUser.id);
-          }
-          targetUser = { id: legacyUser.id, openid: legacyUser.openid };
-        }
-      }
-      if (!targetUser) {
-        db.prepare(`
-          INSERT INTO users (id, openid, phone, nickname, avatar, role, status, created_at, updated_at)
-          VALUES (?, ?, ?, ?, '', 'parent', 'active', ?, ?)
-        `).run(generateId('user_'), openid, parentPhone, parentNameVal, now(), now());
-        targetUser = { id: '', openid };
-      } else if (!String(targetUser.openid || '').startsWith('wx_')) {
-        db.prepare('UPDATE users SET openid = ? WHERE id = ?').run(openid, targetUser.id);
-        targetUser.openid = openid;
-      }
-      // 绑定记录使用用户实际 openid（微信身份为 wx_ 前缀），保证登录后可见绑定
-      const bindOpenid = String(targetUser.openid || '');
-      if (existingParent) {
-        db.prepare('UPDATE parent_bindings SET parent_name = ?, parent_phone = ?, parent_openid = ? WHERE id = ?')
-          .run(parentNameVal, parentPhone, bindOpenid, existingParent.id);
-      } else {
-        // 去重：按手机号查找已有绑定，避免重复
-        const dupBind = db.prepare('SELECT id FROM parent_bindings WHERE student_id = ? AND parent_phone = ?').get(id, parentPhone);
-        if (dupBind) {
-          db.prepare('UPDATE parent_bindings SET parent_name = ?, parent_openid = ? WHERE id = ?')
-            .run(parentNameVal, bindOpenid, dupBind.id);
-        } else {
-          db.prepare(`
-            INSERT INTO parent_bindings (student_id, student_name, parent_name, parent_openid, parent_phone, relation, is_main, created_at)
-            VALUES (?, ?, ?, ?, ?, '家长', 1, ?)
-          `).run(id, name || existing.name, parentNameVal, bindOpenid, parentPhone, now());
-        }
-      }
-    }
 
     // 管理员修改成员（含状态/归档/家长绑定迁移），需留痕
     const actor = getActor(req);
