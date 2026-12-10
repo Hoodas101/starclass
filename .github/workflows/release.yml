@@ -1,0 +1,101 @@
+name: Auto Release
+
+# 每次更新 package.json 版本号并推送到 main 分支时，自动打包前端产物并创建 GitHub Release，
+# 附件统一命名为 <version>-starclass.zip（例如 1.0.12-starclass.zip）。
+# 若对应版本的 Release 已存在则自动跳过，不会重复发布。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'package.json'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 读取版本号并检查是否已发布
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v${VERSION}"
+          ASSET="${VERSION}-starclass.zip"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "asset=${ASSET}" >> "$GITHUB_OUTPUT"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release ${TAG} 已存在，跳过发布。"
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "准备发布 ${TAG}（附件：${ASSET}）"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 构建管理后台产物
+        if: steps.meta.outputs.should_release == 'true'
+        working-directory: web-admin
+        run: |
+          npm ci
+          npm run build
+
+      - name: 打包发布压缩包
+        if: steps.meta.outputs.should_release == 'true'
+        env:
+          ASSET: ${{ steps.meta.outputs.asset }}
+        run: |
+          zip -rq "/tmp/${ASSET}" . \
+            -x ".git/*" "*/.git/*" \
+               "node_modules/*" "*/node_modules/*" \
+               "*.db" "*.db-wal" "*.db-shm" "*.log" "*.pid" \
+               ".DS_Store" "*/.DS_Store" \
+               ".env" ".env.*" \
+               "backend/backups/*" "backend/db/data.db*" "backend/db/.jwt-secret" \
+               "backend/uploads/*" "backend/tests/reports/*" \
+               "web-admin/.vite/*" "web-admin/tests/shots/*"
+          ls -lh "/tmp/${ASSET}"
+
+      - name: 提取对应版本的更新日志
+        if: steps.meta.outputs.should_release == 'true'
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const ver = process.env.VERSION;
+            const text = fs.readFileSync("CHANGELOG.md", "utf8");
+            const esc = ver.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const re = new RegExp(`(^## \\[${esc}\\][\\s\\S]*?)(?=^## \\[|$)`, "m");
+            const m = text.match(re);
+            const notes = m ? m[1].trim() : `StarClass v${ver} 正式发布。`;
+            fs.writeFileSync("/tmp/release-notes.md", notes + "\n", "utf8");
+          '
+          cat /tmp/release-notes.md
+
+      - name: 创建 GitHub Release 并上传压缩包
+        if: steps.meta.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          ASSET: ${{ steps.meta.outputs.asset }}
+        run: |
+          gh release create "$TAG" "/tmp/${ASSET}" \
+            --title "$TAG" \
+            --notes-file /tmp/release-notes.md
