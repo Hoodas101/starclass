@@ -92,7 +92,8 @@
         </div>
         <!-- 未结算提示是老板最容易漏看的财务口径警示，单独成行并用 warning 色强调 -->
         <div v-if="settlement.length && !monthSettled" class="settlement-unsettled-tip">
-          ⚠ 本月尚未结算：点击「确认结算」后，课酬才计入财务报表净利润（当前净利润为虚高值）。
+          <el-icon class="unsettled-icon"><WarningFilled /></el-icon>
+          <span>本月尚未结算：点击「确认结算」后，课酬才计入财务报表净利润（当前净利润为虚高值）。</span>
         </div>
         <div v-else-if="settlement.length && monthSettled" class="settlement-note">
           本月已结算入账，净利润已扣减课酬。
@@ -289,7 +290,7 @@ const props = defineProps({
   embedded: { type: Boolean, default: false },
 })
 import { ref, computed, onMounted } from 'vue'
-import { Download, ArrowRight, Money, QuestionFilled } from '@element-plus/icons-vue'
+import { Download, ArrowRight, Money, QuestionFilled, WarningFilled } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import { useUserStore } from '@/store/user'
 import { useSettingsStore } from '@/store/settings'
@@ -694,6 +695,9 @@ onMounted(() => {
 .settlement-note { font-size: var(--t-fs-xs); font-weight: 400; color: var(--t-text-3); }
 .settlement-footnote { margin-top: var(--t-spacing-sm, 8px); }
 .settlement-unsettled-tip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-top: var(--t-spacing-sm, 8px);
   font-size: var(--t-fs-sm);
   color: var(--t-warning-text);
@@ -701,6 +705,10 @@ onMounted(() => {
   border: 1px solid color-mix(in srgb, var(--t-warning) 28%, transparent);
   border-radius: var(--t-radius-sm, 6px);
   padding: 6px 10px;
+}
+.unsettled-icon {
+  flex-shrink: 0;
+  font-size: 15px;
 }
 .attended-num { font-weight: 700; color: var(--t-text-1); }
 
@@ -792,7 +800,7 @@ onMounted(() => {
 .self-num-label { font-size: var(--t-fs-xs); color: var(--t-text-3); }
 .self-pay-card {
   margin-top: var(--t-spacing-md);
-  background: linear-gradient(135deg, var(--t-accent-bg), var(--t-surface-hover));
+  background: var(--t-accent-bg);
   border: 1px solid var(--t-accent-line);
   border-radius: var(--t-radius-xl);
   padding: 24px;

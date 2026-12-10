@@ -1126,17 +1126,10 @@ html[data-theme='dark'] .el-table th.el-table__cell {
   }
 }
 
-@keyframes fade-up {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
 // ============================================
 // 全局 reduced-motion 兜底（DESIGN.md §6.3）
-// 现有 2 处降级（.fade-* / .table-container）
-// 只覆盖局部的 transition/animation。Element Plus 弹窗/抽屉/popper 等
-// 内部组件默认不响应系统「减少动效」偏好，本兜底把项目内**所有**动效降到
-// 0.01ms（视觉上等价于无动画），保留状态切换的最终结果，不丢失信息。
+// Element Plus 弹窗/抽屉/popper 等内部组件默认不响应系统「减少动效」偏好，
+// 本兜底把项目内**所有**动效降到 0.01ms（视觉上等价于无动画），保留状态切换的最终结果。
 // ============================================
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -1147,14 +1140,6 @@ html[data-theme='dark'] .el-table th.el-table__cell {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-.page-header,
-.table-container,
-.metric-row,
-.overview-strip,
-.toolbar {
-  animation: fade-up 0.3s cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
 .table-container,
@@ -1174,16 +1159,6 @@ html[data-theme='dark'] .el-table th.el-table__cell {
 
 .table-container {
   overflow-x: auto;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .page-header,
-  .table-container,
-  .metric-row,
-  .overview-strip,
-  .toolbar {
-    animation: none;
-  }
 }
 
 .el-pagination.is-background .btn-prev,
@@ -1381,13 +1356,6 @@ html[data-theme='dark'] .el-table th.el-table__cell {
   color: var(--t-text-1);
 }
 
-.eyebrow {
-  font-size: var(--t-fs-2xs);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--t-text-faint);
-}
 
 // ============================================
 // 空状态

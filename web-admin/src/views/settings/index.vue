@@ -409,8 +409,8 @@
             <div class="backup-card__head">
               <el-icon :size="18" class="backup-card__icon"><Document /></el-icon>
               <div>
-                <div class="backup-card__title">完整数据库文件</div>
-                <div class="backup-card__desc">导出整个 SQLite 数据库（.db），可用于整库恢复与迁移，体积更大</div>
+                <div class="backup-card__title">完整数据备份文件</div>
+                <div class="backup-card__desc">导出完整数据备份文件（.db），可用于整库恢复与迁移，体积更大</div>
               </div>
             </div>
             <div class="backup-box">
@@ -451,7 +451,6 @@
                   @click="handleExportSelected"
                 >导出所选模块</el-button>
                 <el-button :icon="Download" :loading="exporting" :disabled="dataModules.length === 0" @click="handleExportAll">导出全部数据</el-button>
-                <span class="io-hint" v-if="exportModules.length === 0">未选择模块时「导出所选模块」不可用，可点击「导出全部数据」</span>
               </div>
             </div>
 
@@ -487,7 +486,7 @@
                 </div>
                 <div class="io-actions">
                   <el-switch v-model="importReplace" active-text="覆盖模式" inactive-text="合并模式" inline-prompt />
-                  <el-tooltip content="合并模式：按主键覆盖/新增，不影响其它数据；覆盖模式：导入前先清空所选模块现有数据，用于完整回滚" placement="top">
+                  <el-tooltip content="合并模式：保留现有数据并更新重复记录；覆盖模式：导入前先清空所选模块现有数据，用于完整回滚" placement="top">
                     <el-icon class="io-info"><QuestionFilled /></el-icon>
                   </el-tooltip>
                   <el-button
@@ -497,9 +496,8 @@
                     :disabled="importModules.length === 0"
                     @click="handleImport"
                   >开始导入</el-button>
-                  <span class="io-hint" v-if="importModules.length === 0">请至少选择一个要导入的模块</span>
                 </div>
-                <p class="io-note">模式说明：合并模式按主键 upsert（同 ID 覆盖、新 ID 新增）；覆盖模式会先删除所选模块全部数据再写入，建议先导出一份备份。</p>
+                <p class="io-note">模式说明：合并模式会保留现有数据并更新重复记录；覆盖模式会先清空所选模块再写入，建议先导出一份备份。</p>
               </template>
 
               <div v-if="importResult" class="io-result">
@@ -532,7 +530,7 @@
               </div>
             </div>
             <div class="backup-box">
-              <p class="backup-tip">将用所选 .db 文件<strong>覆盖当前整库</strong>。系统会先自动备份当前数据库，若恢复出错可回滚。头像等上传图片不在 .db 内，需另行拷贝 uploads 目录。</p>
+              <p class="backup-tip">将用所选备份文件<strong>覆盖当前全部数据</strong>。系统会先自动备份当前数据，若恢复出错可回滚。头像等上传图片不包含在备份文件内，需单独迁移。</p>
               <el-upload
                 action="#"
                 :auto-upload="false"
@@ -552,7 +550,6 @@
                   :disabled="!restoreFile"
                   @click="handleRestore"
                 >恢复数据库</el-button>
-                <span class="io-hint" v-if="!restoreFile">请先选择 .db 文件</span>
               </div>
               <div v-if="restoreResult" class="io-result">
                 <el-alert
@@ -561,7 +558,7 @@
                   :closable="false"
                   show-icon
                 />
-                <p class="io-note">共恢复 {{ Object.keys(restoreResult.summary).length }} 张表。各表记录数见服务器日志。</p>
+                <p class="io-note">共恢复 {{ Object.keys(restoreResult.summary).length }} 项数据模块。</p>
               </div>
             </div>
           </div>
@@ -602,17 +599,17 @@
         </div>
 
         <!-- 确认弹窗：下载完整数据库 -->
-        <el-dialog v-model="dbDownloadConfirmVisible" title="确认下载数据库备份" class="dlg-md" destroy-on-close>
+        <el-dialog v-model="dbDownloadConfirmVisible" title="确认下载数据备份" class="dlg-md" destroy-on-close>
           <div class="confirm-body">
-            <p class="confirm-lead">即将下载<strong>完整数据库文件（.db）</strong>，可用于整库迁移或在其它电脑恢复使用。</p>
+            <p class="confirm-lead">即将下载<strong>完整数据备份文件（.db）</strong>，可用于整库迁移或在其它电脑恢复使用。</p>
             <ul class="confirm-list">
               <li>包含全部业务数据：成员、排课、订单、积分、签到、会员卡、系统设置等。</li>
-              <li>包含全部登录账号与密码哈希，换机器后仍可用原账号密码登录。</li>
+              <li>包含全部登录账号与密码，换机器后仍可用原账号密码登录。</li>
               <li>文件为单一自包含文件，跨 Windows / macOS / Linux 通用。</li>
             </ul>
             <p class="confirm-warn">
               <el-icon><WarningFilled /></el-icon>
-              注意：头像等上传图片保存在服务器 <code>uploads</code> 目录，<b>不包含在 .db 内</b>，如需一并迁移请另行拷贝该目录。
+              注意：头像等上传图片<b>不包含在备份文件内</b>，如需一并迁移请单独导出图片文件。
             </p>
           </div>
           <template #footer>
@@ -669,7 +666,7 @@
               覆盖模式：导入前会先<strong>清空所选模块的现有数据</strong>再写入，用于完整回滚。建议先导出一份备份。
             </p>
             <p class="confirm-hint" v-else>
-              合并模式：按主键覆盖/新增，不影响其它数据，可重复导入。
+              合并模式：保留现有数据并更新重复记录，可重复导入。
             </p>
           </div>
           <template #footer>
@@ -679,14 +676,14 @@
         </el-dialog>
 
         <!-- 确认弹窗：恢复数据库 -->
-        <el-dialog v-model="restoreConfirmVisible" title="确认恢复数据库" class="dlg-md" destroy-on-close>
+        <el-dialog v-model="restoreConfirmVisible" title="确认恢复数据" class="dlg-md" destroy-on-close>
           <div class="confirm-body">
             <p class="confirm-file"><el-icon><Document /></el-icon> {{ restoreFile && restoreFile.name }}</p>
-            <p class="confirm-lead">即将使用该 .db 文件<strong>覆盖当前整库</strong>。系统会先<strong>自动备份当前数据库</strong>，若恢复出错可回滚。</p>
+            <p class="confirm-lead">即将使用该备份文件<strong>覆盖当前全部数据</strong>。系统会先<strong>自动备份当前数据</strong>，若恢复出错可回滚。</p>
             <ul class="confirm-list">
               <li>覆盖后，当前所有业务数据将被备份文件中的数据取代。</li>
-              <li>头像等上传图片不在 .db 内，需另行拷贝 <code>uploads</code> 目录。</li>
-              <li>登录态（token）不随库迁移，恢复后请用原账号密码重新登录。</li>
+              <li>头像等上传图片不包含在备份文件内，需单独迁移。</li>
+              <li>恢复后当前登录状态将失效，请使用原账号密码重新登录。</li>
             </ul>
             <p class="confirm-warn">
               <el-icon><WarningFilled /></el-icon>
@@ -1848,18 +1845,16 @@ const loadSettings = async () => {
   font-size: var(--t-fs-sm);
 }
 
-// 规则卡片列表
+// 规则分组列表（使用细分割线，避免卡片套卡片）
 .rule-list {
   display: flex;
   flex-direction: column;
-  gap: 16px;
   margin-bottom: 24px;
 }
 
 .rule-card {
-  border: 1px solid var(--t-line);
-  border-radius: var(--t-radius-card);
-  overflow: hidden;
+  border-top: 1px solid var(--t-line);
+  padding: 18px 0 6px;
 }
 
 .rule-actions {
@@ -1912,16 +1907,11 @@ const loadSettings = async () => {
   margin: 0 0 14px;
 }
 
-// 备份卡片（两种备份方式）
+// 备份区块（使用细分割线，避免卡片套卡片）
 .backup-card {
-  border: 1px solid var(--t-line);
-  border-radius: var(--t-radius-card);
-  padding: 20px;
-  margin-bottom: 16px;
-
-  &:last-child {
-    margin-bottom: 0;
-  }
+  border-top: 1px solid var(--t-line);
+  padding: 22px 0 0;
+  margin-top: 22px;
 }
 
 .backup-card__head {
@@ -1986,10 +1976,6 @@ const loadSettings = async () => {
   gap: 12px;
 }
 
-.io-hint {
-  font-size: var(--t-fs-xs);
-  color: var(--t-text-3);
-}
 
 .io-note {
   font-size: var(--t-fs-xs);
@@ -2059,7 +2045,7 @@ const loadSettings = async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 20px;
+  padding: 0 0 14px;
   background: transparent;
 }
 
@@ -2108,7 +2094,7 @@ const loadSettings = async () => {
 }
 
 .rule-body {
-  padding: 20px;
+  padding: 0 0 8px;
 }
 
 

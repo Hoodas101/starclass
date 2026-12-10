@@ -1526,43 +1526,6 @@ onUnmounted(() => {
   color: var(--t-accent-text);
 }
 
-// 入场动画（克制的 CRM 式微动效）
-@keyframes card-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.stat-card,
-.chart-card,
-.list-card {
-  animation: card-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.stat-card:nth-child(2) { animation-delay: 0.04s; }
-.stat-card:nth-child(3) { animation-delay: 0.08s; }
-.stat-card:nth-child(4) { animation-delay: 0.12s; }
-.stat-card:nth-child(5) { animation-delay: 0.16s; }
-.stat-card:nth-child(6) { animation-delay: 0.2s; }
-.stat-card:nth-child(7) { animation-delay: 0.24s; }
-.stat-card:nth-child(8) { animation-delay: 0.28s; }
-
-.chart-card:nth-child(2) { animation-delay: 0.06s; }
-.chart-card:nth-child(3) { animation-delay: 0.12s; }
-
-@media (prefers-reduced-motion: reduce) {
-  .stat-card,
-  .chart-card,
-  .list-card {
-    animation: none;
-  }
-}
-
 .sales-ranking {
   display: flex;
   flex-direction: column;
