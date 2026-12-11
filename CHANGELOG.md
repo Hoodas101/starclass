@@ -5,6 +5,15 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.0.13] - 2026-12-11
+
+### 安装与启动稳定性修复
+- **升级原生数据库驱动兼容 Node 20–26**：将 `better-sqlite3` 升级至 `^12.11.1`，解决 Node 25/26 环境下 `better-sqlite3@11.10.0` 编译失败导致安装后无法启动的问题，并将 `engines.node` 统一对齐为 `>=20.0.0`。
+- **原生模块 ABI 自检与自动重编**：`tools/service.sh` 启动前校验当前 Node 能否加载 `better-sqlite3`，遇版本不匹配自动执行 `npm rebuild better-sqlite3`；`backend/db/index.js` 补充明确的中文报错提示。
+- **复用 Release 预构建管理端产物**：`deploy.sh` 与 `start-all.sh` 在检测到已有 `web-admin/dist/index.html` 且未开启 `REBUILD_WEB=1` 时跳过冗余的前端依赖安装与重编，避免低配服务器 OOM 或弱网安装卡死。
+- **精简环境无 `curl` / `lsof` 兜底**：`tools/service.sh`、`deploy.sh` 与 `tools/create-desktop-entry.sh` 健康检查补充 Node 内置 `fetch` 兜底；`port_pids()` 补充 `ss` / `pgrep` 回退。
+- **后端异常与缺失产物兜底**：`backend/server.js` 监听失败（`EADDRINUSE` 等）在非测试环境立即退出避免僵尸进程；未构建前端产物时访问首页返回可读的 503 指引页而非 500。
+
 ## [1.0.12] - 2026-12-09
 
 ### 架构瘦身与后端性能/安全加固

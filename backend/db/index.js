@@ -1,7 +1,20 @@
 /**
  * SQLite 数据库连接（单例）
  */
-const Database = require('better-sqlite3');
+let Database;
+try {
+  Database = require('better-sqlite3');
+} catch (err) {
+  if (err && (err.code === 'ERR_DLOPEN_FAILED' || /NODE_MODULE_VERSION|better_sqlite3\.node/i.test(err.message || ''))) {
+    console.error('\n[DB] ❌ better-sqlite3 原生模块与当前 Node.js (' + process.version + ') 不匹配，无法启动。');
+    console.error('[DB] 请在项目根目录执行以下命令重新编译后重试：');
+    console.error('     cd backend && npm rebuild better-sqlite3\n');
+  } else if (err && err.code === 'MODULE_NOT_FOUND') {
+    console.error('\n[DB] ❌ 缺少后端依赖 better-sqlite3，请先执行：');
+    console.error('     cd backend && npm install\n');
+  }
+  throw err;
+}
 const path = require('path');
 const fs = require('fs');
 

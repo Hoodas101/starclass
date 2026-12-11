@@ -16,16 +16,30 @@ echo "  ║       Node.js + Express + SQLite              ║"
 echo "  ╚═══════════════════════════════════════════════╝"
 echo -e "${NC}"
 
+set -e
+
 cd "$(dirname "$0")"
 
-# ─── 0. 依赖检查 ───
+# ─── 0. 环境与依赖检查 ───
+if ! command -v node >/dev/null 2>&1; then
+  echo "✗ 未检测到 Node.js，请先安装（>= 20）：https://nodejs.org"
+  exit 1
+fi
+NODE_MAJOR=$(node -e 'console.log(process.versions.node.split(".")[0])')
+if [ "$NODE_MAJOR" -lt 20 ]; then
+  echo "✗ 当前 Node $(node -v) 过低，要求 >= 20。请升级后重试：https://nodejs.org"
+  exit 1
+fi
+
 if [ ! -d "backend/node_modules" ]; then
   echo -e "\n${BOLD}━━━ 安装后端依赖 ━━━${NC}"
-  (cd backend && npm install)
+  (cd backend && npm install --no-audit --no-fund)
 fi
-if [ ! -d "web-admin/node_modules" ]; then
-  echo -e "\n${BOLD}━━━ 安装管理端依赖 ━━━${NC}"
-  (cd web-admin && npm install)
+if [ ! -f "web-admin/dist/index.html" ] || [ "${DEV_WEB:-0}" = "1" ]; then
+  if [ ! -d "web-admin/node_modules" ]; then
+    echo -e "\n${BOLD}━━━ 安装管理端依赖 ━━━${NC}"
+    (cd web-admin && npm install --no-audit --no-fund)
+  fi
 fi
 
 # ─── 1. 初始化数据库（如果不存在）───
@@ -39,12 +53,15 @@ else
   echo -e "\n${GREEN}✓ 数据库已存在${NC}"
 fi
 
-# ─── 1.5 构建管理端单入口（缺少构建产物或源码比产物新时重建）───
-if [ ! -f "web-admin/dist/index.html" ] || [ -n "$(find web-admin/src -newer web-admin/dist/index.html -print -quit 2>/dev/null)" ]; then
+# ─── 1.5 构建管理端单入口（仅缺少构建产物或已有前端依赖且源码更新时构建）───
+if [ ! -f "web-admin/dist/index.html" ]; then
   echo -e "\n${BOLD}━━━ 构建管理端（单入口 :3001 可用）━━━${NC}"
   (cd web-admin && npm run build)
+elif [ -d "web-admin/node_modules" ] && [ -n "$(find web-admin/src -newer web-admin/dist/index.html -print -quit 2>/dev/null)" ]; then
+  echo -e "\n${BOLD}━━━ 重建管理端（检测到源码更新）━━━${NC}"
+  (cd web-admin && npm run build)
 else
-  echo -e "\n${GREEN}✓ 管理端构建产物已是最新${NC}"
+  echo -e "\n${GREEN}✓ 管理端构建产物已就绪${NC}"
 fi
 
 # ─── 2. 启动后端 ───
@@ -60,15 +77,16 @@ echo "  → http://localhost:${PORT}"
 
 # ─── 3. 启动管理端 ───
 echo -e "\n${BOLD}━━━ 启动管理端 ━━━${NC}"
-if ! command -v lsof >/dev/null 2>&1 || lsof -ti :3000 >/dev/null 2>&1; then
-  echo -e "${CYAN}ℹ 不启动独立 dev server（无 lsof 或端口 3000 已占用）${NC}"
-  echo -e "${GREEN}✓ 使用后端托管的构建产物：http://localhost:3001 （管理端单入口）${NC}"
-else
+USE_SINGLE_ENTRY=1
+if [ -d "web-admin/node_modules" ] && command -v lsof >/dev/null 2>&1 && ! lsof -ti :3000 >/dev/null 2>&1; then
+  USE_SINGLE_ENTRY=0
   cd web-admin
   nohup npm run dev > ../webadmin.log 2>&1 &
   echo $! > ../webadmin.pid
   echo -e "${GREEN}✓ 管理端已启动 (PID: $(cat ../webadmin.pid))${NC}"
   echo "  → http://localhost:3000"
+else
+  echo -e "${GREEN}✓ 使用后端托管的构建产物：http://localhost:${PORT} （管理端单入口）${NC}"
 fi
 
 # ─── 完成 ───
@@ -76,12 +94,12 @@ echo -e "\n${BOLD}${CYAN}"
 echo "  ╔═══════════════════════════════════════════════╗"
 echo "  ║  ✅ 全部服务已就绪！                           ║"
 echo "  ║                                               ║"
-if ! command -v lsof >/dev/null 2>&1 || lsof -ti :3000 >/dev/null 2>&1; then
-echo "  ║  🖥️ 管理端：http://localhost:3001（单入口）     ║"
+if [ "$USE_SINGLE_ENTRY" -eq 1 ]; then
+echo "  ║  🖥️ 管理端：http://localhost:${PORT}（单入口）     ║"
 else
 echo "  ║  🖥️ 管理端：http://localhost:3000              ║"
 fi
-echo "  ║  ⚙️ 后端API：http://localhost:3001             ║"
+echo "  ║  ⚙️ 后端API：http://localhost:${PORT}             ║"
 echo "  ║                                               ║"
 echo "  ║  🛑 停止所有服务：bash stop-all.sh             ║"
 echo "  ╚═══════════════════════════════════════════════╝"

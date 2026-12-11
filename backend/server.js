@@ -12,6 +12,7 @@ const express = require('express');
 const cors = require('cors');
 const bodyParser = require('body-parser');
 const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 const zlib = require('zlib');
 
@@ -343,9 +344,20 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads'), { maxAge: '7
 
 // SPA 路由回退：管理端 history 模式刷新 / 直达子页面时不 404
 // 加 i 标志，与上面鉴权守卫及 Express 默认的大小写不敏感路由保持一致。
+const DIST_INDEX = path.join(__dirname, '../web-admin/dist/index.html');
 app.get(/^\/(?!api\/|assets\/|favicon\.ico).*/i, (req, res) => {
+  if (!fs.existsSync(DIST_INDEX)) {
+    return res.status(503).type('html').send(
+      '<!doctype html><meta charset="utf-8"><title>StarClass</title>' +
+      '<body style="font-family:system-ui,sans-serif;max-width:520px;margin:64px auto;padding:0 20px;line-height:1.6">' +
+      '<h2>管理端页面尚未构建</h2>' +
+      '<p>后端 API 已正常启动，但未检测到 <code>web-admin/dist/index.html</code>。</p>' +
+      '<p>请在项目根目录执行 <code>npm run build:web</code> 或 <code>bash deploy.sh</code> 后刷新页面。</p>' +
+      '</body>'
+    );
+  }
   res.setHeader('Cache-Control', 'no-cache');
-  res.sendFile(path.join(__dirname, '../web-admin/dist/index.html'));
+  res.sendFile(DIST_INDEX);
 });
 
 // Health check with DB probe: report 503 when the process is alive but the
@@ -446,12 +458,15 @@ const server = app.listen(PORT, () => {
 server.keepAliveTimeout = 65000;
 server.headersTimeout = 66000;
 
-// 端口占用等 server 级错误兜底：避免 EADDRINUSE 等直接使进程崩溃
+// 端口占用等 server 级错误兜底：非测试环境下立即退出，避免无监听端口的僵尸进程存活
 server.on('error', (err) => {
   if (err && err.code === 'EADDRINUSE') {
     console.error(`[Fatal] 端口 ${PORT} 已被占用，请先停止占用该端口的进程后再启动。`);
   } else {
     console.error('[Fatal] 服务启动失败:', err);
+  }
+  if (process.env.NODE_ENV !== 'test') {
+    process.exit(1);
   }
 });
 

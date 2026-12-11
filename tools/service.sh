@@ -34,7 +34,12 @@ is_windows() {
 }
 
 health_ok() {
-  command -v curl >/dev/null 2>&1 && curl -sf -m 2 "$HEALTH" >/dev/null 2>&1
+  if command -v curl >/dev/null 2>&1; then
+    curl -sf -m 2 "$HEALTH" >/dev/null 2>&1
+    return $?
+  fi
+  # 无 curl（部分精简 Linux / Windows Git Bash）时回退 Node 内置 fetch
+  command -v node >/dev/null 2>&1 && node -e "fetch('$HEALTH',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1
 }
 
 # 按监听端口取真实进程号（Windows 用 PowerShell，不再依赖 lsof / MSYS PID）
@@ -59,6 +64,10 @@ port_pids() {
       lsof -tiTCP:"${PORT}" -sTCP:LISTEN 2>/dev/null || true
     elif command -v fuser >/dev/null 2>&1; then
       fuser -n tcp "${PORT}" 2>/dev/null | tr -s ' ' '\n' | grep -E '^[0-9]+$' || true
+    elif command -v ss >/dev/null 2>&1; then
+      ss -lptn "sport = :${PORT}" 2>/dev/null | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | sort -u || true
+    elif command -v pgrep >/dev/null 2>&1; then
+      pgrep -f "backend/server.js" 2>/dev/null || true
     else
       echo ""
     fi
@@ -107,6 +116,23 @@ do_start() {
     fi
     echo "服务已在运行：${HEALTH}"
     return 0
+  fi
+
+  # 启动前检查 Node.js 与 better-sqlite3 原生模块兼容性（升级 Node 后常见 ABI 不匹配）
+  if ! command -v node >/dev/null 2>&1; then
+    echo "启动失败：未检测到 Node.js，请先安装 Node.js >= 20" >&2
+    return 1
+  fi
+  if [ ! -d "${PROJ_DIR}/backend/node_modules/better-sqlite3" ]; then
+    echo "启动失败：缺少后端依赖，请先执行 cd backend && npm install" >&2
+    return 1
+  fi
+  if ! node -e "require('${PROJ_DIR}/backend/node_modules/better-sqlite3')" >/dev/null 2>&1; then
+    echo "检测到 better-sqlite3 原生模块与当前 Node ($(node -v)) 不匹配，正在尝试自动重编..."
+    if ! (cd "${PROJ_DIR}/backend" && npm rebuild better-sqlite3); then
+      echo "启动失败：better-sqlite3 重编失败，请检查 Node 版本 (>= 20) 或手动执行 cd backend && npm rebuild better-sqlite3" >&2
+      return 1
+    fi
   fi
 
   # 端口被占用但健康检查不通（僵死进程）时先清干净，避免新进程 EADDRINUSE

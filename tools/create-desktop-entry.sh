@@ -30,7 +30,13 @@ if [ ! -d "$DESKTOP" ]; then
 fi
 
 # 启动器逻辑（三个平台共用同一段语义）：健康检查失败则先拉起服务，再打开浏览器
-health_check() { command -v curl >/dev/null 2>&1 && curl -s -m 2 "${URL}/api/health" >/dev/null 2>&1; }
+health_check() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -s -m 2 "${URL}/api/health" >/dev/null 2>&1
+    return $?
+  fi
+  command -v node >/dev/null 2>&1 && node -e "fetch('${URL}/api/health',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1
+}
 
 case "$(uname -s)" in
   Darwin)

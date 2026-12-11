@@ -29,13 +29,13 @@ export PORT
 
 # ─── 0. 环境检查 ───
 if ! command -v node >/dev/null 2>&1; then
-  echo -e "${YELLOW}✗ 未检测到 Node.js，请先安装（>= 18）：https://nodejs.org${NC}"
+  echo -e "${YELLOW}✗ 未检测到 Node.js，请先安装（>= 20）：https://nodejs.org${NC}"
   exit 1
 fi
 NODE_MAJOR=$(node -e 'console.log(process.versions.node.split(".")[0])')
-if [ "$NODE_MAJOR" -lt 18 ]; then
-  echo -e "${YELLOW}✗ 当前 Node $(node -v) 过低，better-sqlite3 要求 >= 18。请升级后重试：https://nodejs.org${NC}"
-  echo -e "${YELLOW}  （macOS 可用 brew install node@20 或 nvm install 20）${NC}"
+if [ "$NODE_MAJOR" -lt 20 ]; then
+  echo -e "${YELLOW}✗ 当前 Node $(node -v) 过低，better-sqlite3 要求 >= 20。请升级后重试：https://nodejs.org${NC}"
+  echo -e "${YELLOW}  （macOS 可用 brew install node@22 或 nvm install 22）${NC}"
   exit 1
 fi
 
@@ -46,10 +46,17 @@ if [ -z "$JWT_SECRET" ]; then
 fi
 
 # ─── 1. 安装依赖 ───
-# 优先 npm ci（严格按 lock 复现构建，最快）；无 lock 或失败时回退 npm install
+# 优先 npm ci（严格按 lock 复现构建，最快）；失败时回退 npm install 并保留错误输出便于排查
 echo -e "\n${BOLD}━━━ [1/4] 安装依赖 ━━━${NC}"
-(cd backend && { npm ci --omit=dev --no-audit --no-fund 2>/dev/null || npm install --omit=dev --no-audit --no-fund; })
-(cd web-admin && { npm ci --no-audit --no-fund 2>/dev/null || npm install --no-audit --no-fund; })
+(cd backend && { npm ci --omit=dev --no-audit --no-fund || { echo -e "${YELLOW}⚠ backend npm ci 失败，尝试 npm install...${NC}"; npm install --omit=dev --no-audit --no-fund; }; })
+# Release 压缩包已自带构建好的 web-admin/dist；无 web-admin/node_modules 且未显式要求重编时跳过前端 devDependencies 安装，避免低配机 OOM 或网络超时
+NEED_WEB_BUILD=0
+if [ ! -f "web-admin/dist/index.html" ] || [ "${REBUILD_WEB:-0}" = "1" ] || [ -d "web-admin/node_modules" ]; then
+  NEED_WEB_BUILD=1
+  (cd web-admin && { npm ci --no-audit --no-fund || { echo -e "${YELLOW}⚠ web-admin npm ci 失败，尝试 npm install...${NC}"; npm install --no-audit --no-fund; }; })
+else
+  echo -e "${CYAN}ℹ 检测到预构建管理端产物（web-admin/dist），跳过前端依赖安装（如需重编请设 REBUILD_WEB=1）${NC}"
+fi
 echo -e "${GREEN}✓ 依赖安装完成${NC}"
 
 # ─── 2. 初始化数据库（已存在则跳过，绝不覆盖已有数据）───
@@ -92,17 +99,14 @@ bash tools/deploy-data-gate.sh
 # 服务即使还活着也只能返回 SPA 空壳/404。先把上一版产物整体挪为快照，
 # 用 EXIT trap 保证任何一步非零退出都还原；成功后才删除快照。
 echo -e "\n${BOLD}━━━ [3/4] 构建管理端 ━━━${NC}"
-DIST_SNAPSHOT="web-admin/dist.pre-deploy-$(date +%Y%m%d-%H%M%S)"
-if [ -d web-admin/dist ]; then
-  mv web-admin/dist "$DIST_SNAPSHOT"
-fi
+DIST_SNAPSHOT=""
 DEPLOY_DONE=0
 rollback_dist() {
   if [ "$DEPLOY_DONE" -eq 1 ]; then
-    [ -d "$DIST_SNAPSHOT" ] && rm -rf "$DIST_SNAPSHOT"
+    [ -n "$DIST_SNAPSHOT" ] && [ -d "$DIST_SNAPSHOT" ] && rm -rf "$DIST_SNAPSHOT"
     return 0
   fi
-  if [ -d "$DIST_SNAPSHOT" ]; then
+  if [ -n "$DIST_SNAPSHOT" ] && [ -d "$DIST_SNAPSHOT" ]; then
     rm -rf web-admin/dist 2>/dev/null || true
     mv "$DIST_SNAPSHOT" web-admin/dist
     echo -e "${YELLOW}↩ 部署未成功：已回滚上一版前端产物（web-admin/dist）${NC}"
@@ -113,8 +117,16 @@ rollback_dist() {
     echo -e "${YELLOW}  服务未能自动恢复，请查看 backend.log / backend.err.log${NC}"
 }
 trap rollback_dist EXIT
-(cd web-admin && npm run build)
-echo -e "${GREEN}✓ 构建完成（由后端 :3001 托管，单入口）${NC}"
+if [ "$NEED_WEB_BUILD" -eq 1 ]; then
+  DIST_SNAPSHOT="web-admin/dist.pre-deploy-$(date +%Y%m%d-%H%M%S)"
+  if [ -d web-admin/dist ]; then
+    mv web-admin/dist "$DIST_SNAPSHOT"
+  fi
+  (cd web-admin && npm run build)
+  echo -e "${GREEN}✓ 构建完成（由后端 :${PORT} 托管，单入口）${NC}"
+else
+  echo -e "${GREEN}✓ 使用预构建管理端产物（由后端 :${PORT} 托管，单入口）${NC}"
+fi
 
 # ─── 4. 停旧进程 + 启动 ───
 echo -e "\n${BOLD}━━━ [4/4] 启动服务 ━━━${NC}"
@@ -122,13 +134,20 @@ bash stop-all.sh >/dev/null 2>&1 || true
 # 旧进程收到 SIGTERM 后会优雅关闭（后端含最长 8s 的 forceTimer），期间仍会响应
 # /api/health。若立刻 start，service.sh 的 health_ok 会判「已在运行」直接返回，
 # 于是 DEPLOY_DONE=1 打印部署完成，但跑的仍是旧代码。必须等健康探测真正失败再启动。
+deploy_health_ok() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -sf -m 2 "http://localhost:${PORT}/api/health" >/dev/null 2>&1
+    return $?
+  fi
+  node -e "fetch('http://localhost:${PORT}/api/health',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1
+}
 for _ in $(seq 1 15); do
-  if ! curl -sf -m 2 "http://localhost:${PORT}/api/health" >/dev/null 2>&1; then break; fi
+  if ! deploy_health_ok; then break; fi
   sleep 1
 done
 # GT-08：循环结束必须断言旧进程真的退出。此前 15 次全通也会继续启动，
 # service.sh 见健康仍通直接返回 0，部署打印成功却仍跑旧代码。
-if curl -sf -m 2 "http://localhost:${PORT}/api/health" >/dev/null 2>&1; then
+if curl -sf -m 2 "http://localhost:${PORT}/api/health" >/dev/null 2>&1 || { ! command -v curl >/dev/null 2>&1 && deploy_health_ok; }; then
   echo -e "${YELLOW}✗ 旧服务在 15 秒后仍响应健康检查，终止部署以避免上线旧代码${NC}"
   exit 1
 fi
